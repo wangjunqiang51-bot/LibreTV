@@ -6,6 +6,8 @@ export interface SubtitleQuery {
   imdb?: string;
   year?: string;
   season?: number;
+  openSubtitlesSeason?: number;
+  jimakuEntry?: number;
   episode?: number;
   series: boolean;
 }
@@ -29,9 +31,10 @@ export function manifestUrl(raw: string): string {
 
 // Fetch user-configured sources in the viewer's browser, without cookies or referrers.
 export async function readRemote(url: string, signal: AbortSignal, maxBytes = 4 * 1024 * 1024) {
-  const response = await fetch(httpsUrl(url), {
+  const internal = url.startsWith('/api/subtitles/japanese?');
+  const response = await fetch(internal ? url : httpsUrl(url), {
     signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-    credentials: 'omit', referrerPolicy: 'no-referrer',
+    credentials: internal ? 'same-origin' : 'omit', referrerPolicy: 'no-referrer',
   });
   if (!response.ok || !response.body) throw new Error('source unavailable');
   const reader = response.body.getReader();
@@ -131,13 +134,16 @@ async function searchLocalizedId(q: SubtitleQuery, language: string, signal: Abo
 }
 
 export async function lookupSubtitles(query: SubtitleQuery, language: SubtitleLanguage, manifests: string[], signal: AbortSignal) {
-  if (query.series && (!query.season || !query.episode)) return [];
+  if (query.series && (!query.season || !query.episode)) throw new Error('unresolved-episode');
   const id = await resolveId(query, signal);
   if (!id) throw new Error('unresolved-title');
   const type = query.series ? 'series' : 'movie';
-  const key = query.series ? [id, query.season, query.episode].join(':') : id;
-  const results = await Promise.allSettled(manifests.map(async manifest => {
-    const endpoint = new URL('subtitles/' + type + '/' + key + '.json', manifestUrl(manifest));
+  const requests = manifests.map(async manifest => {
+    const base = manifestUrl(manifest);
+    const providerSeason = new URL(base).hostname === 'opensubtitles-v3.strem.io'
+      ? query.openSubtitlesSeason ?? query.season : query.season;
+    const key = query.series ? [id, providerSeason, query.episode].join(':') : id;
+    const endpoint = new URL('subtitles/' + type + '/' + key + '.json', base);
     const data = JSON.parse(await readRemote(endpoint.href, signal));
     if (!Array.isArray(data.subtitles)) throw new Error('invalid catalog');
     const candidates: SubtitleCandidate[] = [];
@@ -151,13 +157,38 @@ export async function lookupSubtitles(query: SubtitleQuery, language: SubtitleLa
       if (candidates.length === 80) break;
     }
     return candidates;
-  }));
+  });
+  if (language === 'ja' && query.jimakuEntry === 3336 && query.episode && query.episode <= 11) {
+    requests.push((async () => {
+      const data = JSON.parse(await readRemote('/api/subtitles/japanese?' +
+        new URLSearchParams({ entry: '3336', episode: String(query.episode) }), signal));
+      if (!Array.isArray(data.subtitles)) throw new Error('invalid catalog');
+      return data.subtitles.filter((item: SubtitleCandidate) => typeof item?.url === 'string' &&
+        item.url.startsWith('/api/subtitles/japanese?') && typeof item.label === 'string' &&
+        item.language === 'ja') as SubtitleCandidate[];
+    })());
+  }
+  const results = await Promise.allSettled(requests);
   if (results.every(r => r.status === 'rejected')) throw new Error('sources unavailable');
   const unique = new Map<string, SubtitleCandidate>();
   for (const result of results) if (result.status === 'fulfilled') {
     for (const candidate of result.value) if (!unique.has(candidate.url)) unique.set(candidate.url, candidate);
   }
   return [...unique.values()];
+}
+
+// These providers count the TV Mugen Train arc differently.
+// Keep catalog numbering separate from verified OpenSubtitles episode numbering.
+function demonSlayerArc(title: string): { catalogSeason: number; openSubtitlesSeason: number } | undefined {
+  const match = title.normalize('NFKC').match(/^(?:鬼[灭滅]之刃|鬼滅の刃|Demon Slayer(?::? Kimetsu no Yaiba)?)[\s:：·-]*(.+)$/i);
+  if (!match) return;
+  const arc = match[1].trim();
+  if (/^(?:锻刀村篇|鍛刀村篇|刀匠村篇|刀鍛冶の里編|Swordsmith Village Arc)$/i.test(arc)) {
+    return { catalogSeason: 4, openSubtitlesSeason: 3 };
+  }
+  if (/^(?:柱训练篇|柱訓練篇|柱稽古編|Hashira Training Arc)$/i.test(arc)) {
+    return { catalogSeason: 5, openSubtitlesSeason: 4 };
+  }
 }
 
 export function subtitleQuery(title: string, metadata: { imdb?: string; typeName?: string; year?: string } | undefined, label: string, count: number): SubtitleQuery {
@@ -170,10 +201,17 @@ export function subtitleQuery(title: string, metadata: { imdb?: string; typeName
     : digits.indexOf(token);
   const episode = /^(?:第\s*)?(\d+)\s*(?:集|話|话|回)?$/.exec(label)?.[1] ||
     /(?:\bE(?:P)?|第)\s*(\d+)\s*(?:集|話|话|回|$)/i.exec(label)?.[1];
-  const series = count > 1 || Boolean(seasonMatch) || /剧|动漫|动画|アニメ|ドラマ|series|anime/i.test(metadata?.typeName || '');
+  const arc = demonSlayerArc(title);
+  const isMovie = /电影|映画|movie|film/i.test(metadata?.typeName || '') || /剧场版|劇場版|\bmovie\b/i.test(title);
+  const useArc = arc !== undefined && !isMovie && (count > 1 || Boolean(episode));
+  const series = useArc || count > 1 || Boolean(seasonMatch) || /剧|动漫|动画|アニメ|ドラマ|series|anime/i.test(metadata?.typeName || '');
   return {
-    title: title.replace(seasonMatch?.[0] || /$^/, '').trim(),
-    imdb: metadata?.imdb, year: metadata?.year?.match(/\d{4}/)?.[0], series,
-    season: series ? season : undefined, episode: episode ? Number(episode) : undefined,
+    title: useArc ? '鬼灭之刃' : title.replace(seasonMatch?.[0] || /$^/, '').trim(),
+    imdb: useArc ? 'tt9335498' : metadata?.imdb,
+    year: useArc ? undefined : metadata?.year?.match(/\d{4}/)?.[0], series,
+    season: series ? (useArc ? arc?.catalogSeason : season) : undefined,
+    openSubtitlesSeason: useArc ? arc?.openSubtitlesSeason : undefined,
+    jimakuEntry: useArc && arc?.catalogSeason === 4 ? 3336 : undefined,
+    episode: episode ? Number(episode) : undefined,
   };
 }

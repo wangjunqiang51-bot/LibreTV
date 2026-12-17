@@ -22,10 +22,11 @@ function readPreferences(): Preferences {
 }
 type Choice = { kind: 'auto' } | { kind: 'off' } | { kind: 'remote'; url: string } |
   { kind: 'file'; file: File };
-type Status = 'loading' | 'none' | 'ready' | 'failed' | 'off' | 'unresolved';
+type Status = 'loading' | 'none' | 'ready' | 'failed' | 'off' | 'unresolved' | 'episode';
 const messages: Record<Status, string> = {
+  episode: '未识别到季集，请在匹配设置中指定 IMDb编号:季:集。',
   unresolved: '未识别到影片，请指定 IMDb 编号后重试。',
-  loading: '正在匹配字幕…', none: '没有匹配的字幕，可指定 IMDb 编号或导入文件。',
+  loading: '正在匹配字幕…', none: '已识别作品，字幕源未提供所选语言。可添加字幕源或导入文件。',
   ready: '字幕已加载', failed: '字幕读取失败，可换一个版本或导入文件。', off: '字幕已关闭',
 };
 
@@ -45,12 +46,12 @@ export function SubtitlePanel({ video, query }: { video: HTMLVideoElement; query
   const [lookupState, setLookupState] = useState<Status>('loading');
   const [trackState, setTrackState] = useState<Status>('loading');
   const fileInput = useRef<HTMLInputElement>(null);
-  const { title, imdb, year, series, season, episode } = query;
+  const { title, imdb, year, series, season, episode, openSubtitlesSeason, jimakuEntry } = query;
   const effective = useMemo<SubtitleQuery>(() => {
-    if (!override) return { title, imdb, year, series, season, episode };
+    if (!override) return { title, imdb, year, series, season, episode, openSubtitlesSeason, jimakuEntry };
     const [id, s, e] = override.split(':');
     return { title, imdb: id, series: Boolean(s), season: Number(s), episode: Number(e) };
-  }, [title, imdb, year, series, season, episode, override]);
+  }, [title, imdb, year, series, season, episode, openSubtitlesSeason, jimakuEntry, override]);
 
   function update(patch: Partial<Preferences>) {
     setPrefs(previous => ({ ...previous, ...patch }));
@@ -68,7 +69,8 @@ export function SubtitlePanel({ video, query }: { video: HTMLVideoElement; query
         if (controller.signal.aborted) return;
         setList(hits);
         setLookupState(hits.length ? 'ready' : 'none');
-      }).catch(error => { if (!controller.signal.aborted) setLookupState(error instanceof Error && error.message === 'unresolved-title' ? 'unresolved' : 'failed'); });
+      }).catch(error => { if (!controller.signal.aborted) setLookupState(error instanceof Error && error.message === 'unresolved-title' ? 'unresolved'
+        : error instanceof Error && error.message === 'unresolved-episode' ? 'episode' : 'failed'); });
     return () => controller.abort();
   }, [effective, prefs.auto, prefs.sources, lang, attempt]);
 
@@ -149,7 +151,7 @@ export function SubtitlePanel({ video, query }: { video: HTMLVideoElement; query
         }} />
       </form>
       <details className="text-muted"><summary className="cursor-pointer">{tr('字幕源与匹配设置')}</summary>
-        <p className="my-2 text-xs">{tr('默认使用 OpenSubtitles v3。可添加支持字幕的 Stremio 源；自定义源优先。')}</p>
+        <p className="my-2 text-xs">{tr('默认使用 OpenSubtitles v3；部分动漫补充 Jimaku 日文字幕。可添加 Stremio 字幕源，自定义源优先。')}</p>
         {prefs.sources.map(source => <div key={source} className="flex items-center gap-2">
           <span className="truncate">{source}</span><button className="btn-ghost btn-sm" onClick={() => update({ sources: prefs.sources.filter(s => s !== source) })}>{tr('删除')}</button>
         </div>)}

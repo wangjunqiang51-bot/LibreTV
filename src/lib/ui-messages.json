@@ -1,4 +1,5 @@
 {
+  "未识别到季集，请在匹配设置中指定 IMDb编号:季:集。": ["Season or episode not identified. Enter IMDb ID:season:episode in matching settings.", "シーズン・話数を特定できません。検索設定でIMDb ID:シーズン:話数を指定してください。"],
   "未识别到影片，请指定 IMDb 编号后重试。": ["Title not identified. Enter an IMDb ID to retry.", "作品を特定できません。IMDb IDを指定してください。"],
   "关于 LibreTV": ["About LibreTV", "LibreTV について"],
   "LibreTV 是一个免费的在线视频搜索与观看平台。输入片名即可在多个点播源中聚合搜索， 无需注册、无内嵌广告、不存储任何视频文件。所有播放内容均来自第三方公开接口。": ["Search multiple video sources by title and watch without registration. All video streams are provided by external sources.", "タイトルで複数の配信元を検索し、登録せずに視聴できます。動画は外部の配信元から提供されます。"],
@@ -581,7 +582,7 @@
   "纪录片": ["Documentaries", "ドキュメンタリー"],
   "字幕": ["Subtitles", "字幕"],
   "正在匹配字幕…": ["Finding subtitles…", "字幕を検索中…"],
-  "没有匹配的字幕，可指定 IMDb 编号或导入文件。": ["No match. Enter an IMDb ID or import a file.", "一致する字幕がありません。IMDb IDを指定するかファイルを読み込んでください。"],
+  "已识别作品，字幕源未提供所选语言。可添加字幕源或导入文件。": ["Title identified, but no subtitles in this language. Add a provider or import a file.", "作品は特定できましたが、この言語の字幕がありません。提供元を追加するかファイルを読み込んでください。"],
   "字幕已加载": ["Subtitles loaded", "字幕を読み込みました"],
   "字幕读取失败，可换一个版本或导入文件。": ["Could not load subtitles. Try another version or a file.", "字幕を読み込めません。別の版かファイルをお試しください。"],
   "字幕已关闭": ["Subtitles off", "字幕オフ"],
@@ -596,7 +597,7 @@
   "加载链接": ["Load URL", "URLを読み込む"],
   "导入字幕文件": ["Import subtitle file", "字幕ファイルを読み込む"],
   "字幕源与匹配设置": ["Subtitle sources and matching", "字幕の提供元と検索設定"],
-  "默认使用 OpenSubtitles v3。可添加支持字幕的 Stremio 源；自定义源优先。": ["OpenSubtitles v3 is included. Add a Stremio subtitle provider to search it first.", "OpenSubtitles v3を利用できます。字幕に対応するStremio提供元を追加すると優先して検索します。"],
+  "默认使用 OpenSubtitles v3；部分动漫补充 Jimaku 日文字幕。可添加 Stremio 字幕源，自定义源优先。": ["OpenSubtitles v3 is included, with Jimaku Japanese subtitles for verified anime entries. Custom Stremio providers are searched first.", "OpenSubtitles v3を利用し、確認済みのアニメにはJimakuの日本語字幕を補います。追加したStremio提供元を優先します。"],
   "最多可添加八个字幕源": ["You can add up to eight providers", "提供元は8件まで追加できます"],
   "请输入以 /manifest.json 结尾的 HTTPS 地址": ["Enter an HTTPS URL ending in /manifest.json", "/manifest.json で終わるHTTPS URLを入力してください"],
   "字幕源地址": ["Subtitle provider URL", "字幕提供元のURL"],

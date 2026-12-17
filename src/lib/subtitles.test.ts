@@ -29,7 +29,7 @@ describe('external subtitles', () => {
       { name: 'Example', id: 'tt0000011' }, { name: 'Example', id: 'tt0000012' },
     ] }));
     vi.stubGlobal('fetch', fetcher);
-    expect(await lookupSubtitles({ title: 'Example', series: true }, 'en', [defaultManifest], signal())).toEqual([]);
+    await expect(lookupSubtitles({ title: 'Example', series: true }, 'en', [defaultManifest], signal())).rejects.toThrow('unresolved-episode');
     expect(fetcher).not.toHaveBeenCalled();
     await expect(lookupSubtitles({ title: 'Example', series: false }, 'en', [defaultManifest], signal())).rejects.toThrow('unresolved-title');
     expect(fetcher).toHaveBeenCalledTimes(1);
@@ -64,6 +64,38 @@ describe('external subtitles', () => {
   });
   it('treats a single available anime episode as a series', () => {
     expect(subtitleQuery('鬼灭之刃', { typeName: '日本动漫' }, '第01集', 1)).toMatchObject({ series: true, season: 1, episode: 1 });
+  });
+  it('maps named Demon Slayer TV arcs to the subtitle provider season numbers', () => {
+    expect(subtitleQuery('鬼灭之刃 锻刀村篇', { year: '2023' }, '第01集', 11)).toMatchObject({
+      title: '鬼灭之刃', imdb: 'tt9335498', season: 4, openSubtitlesSeason: 3, episode: 1, series: true, year: undefined,
+    });
+    expect(subtitleQuery('鬼滅の刃 刀鍛冶の里編', undefined, '01', 11).season).toBe(4);
+    expect(subtitleQuery('鬼灭之刃 柱训练篇', undefined, '01', 8).season).toBe(5);
+    expect(subtitleQuery('鬼灭之刃 无限列车篇', { typeName: '动画电影' }, '正片', 1).imdb).toBeUndefined();
+    expect(subtitleQuery('鬼灭之刃 锻刀村篇 幕后特辑', undefined, '01', 1).imdb).toBeUndefined();
+  });
+  it('queries the correct episode for the source title from the screenshot', async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ subtitles: [
+      { lang: 'eng', url: 'https://subs.example/en.srt' },
+      { lang: 'zho', url: 'https://subs.example/zh.srt' },
+    ] }));
+    vi.stubGlobal('fetch', fetcher);
+    const q = subtitleQuery('鬼灭之刃 锻刀村篇', { year: '2023' }, '第01集', 11);
+    expect(await lookupSubtitles(q, 'ja', [defaultManifest], signal())).toEqual([]);
+    expect(fetcher.mock.calls[0][0]).toBe('https://opensubtitles-v3.strem.io/subtitles/series/tt9335498:3:1.json');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it('loads verified Japanese arc subtitles when OpenSubtitles has none', async () => {
+    const local = '/api/subtitles/japanese?entry=3336&episode=1&file=example';
+    const fetcher = vi.fn().mockImplementation((url: string) => Promise.resolve(Response.json({
+      subtitles: url.startsWith('/api/subtitles/japanese?')
+        ? [{ language: 'ja', label: 'Swordsmith S04E01 · Jimaku', url: local }]
+        : [{ lang: 'eng', url: 'https://subs.example/en.srt' }],
+    })));
+    vi.stubGlobal('fetch', fetcher);
+    const results = await lookupSubtitles(subtitleQuery('鬼灭之刃 锻刀村篇', undefined, '第1集', 11), 'ja', [defaultManifest], signal());
+    expect(results).toEqual([{ language: 'ja', label: 'Swordsmith S04E01 · Jimaku', url: local }]);
+    expect(fetcher.mock.calls[1][1].credentials).toBe('same-origin');
   });
   it('parses round-number Chinese seasons', () => {
     expect(subtitleQuery('示例 第十季', undefined, '第1集', 10).season).toBe(10);
