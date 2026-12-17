@@ -35,9 +35,9 @@ describe('external subtitles', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it('accepts the sole catalog result when a Chinese search returns its English title', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ metas: [
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(Response.json({ metas: [
       { id: 'tt9335498', name: 'Demon Slayer: Kimetsu no Yaiba', releaseInfo: '2019–' },
-    ] })));
+    ] }))));
     expect(await resolveId({ title: '鬼灭之刃', series: true }, signal())).toBe('tt9335498');
     expect(await resolveId({ title: '鬼灭之刃', year: '2019', series: true }, signal())).toBe('tt9335498');
   });
