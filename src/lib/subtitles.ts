@@ -60,35 +60,76 @@ export function toWebVtt(raw: string): string {
 
 const normalized = (s: string) => s.normalize('NFKC').trim().toLowerCase().replace(/[\s\p{P}]+/gu, '');
 
-async function resolveId(q: SubtitleQuery, signal: AbortSignal): Promise<string | undefined> {
+export async function resolveId(q: SubtitleQuery, signal: AbortSignal): Promise<string | undefined> {
   if (q.imdb && /^tt\d{7,12}$/.test(q.imdb)) return q.imdb;
   if (!q.title.trim()) return;
   const type = q.series ? 'series' : 'movie';
-  const raw = await readRemote('https://v3-cinemeta.strem.io/catalog/' + type +
+  try {
+    const raw = await readRemote('https://v3-cinemeta.strem.io/catalog/' + type +
     '/top/search=' + encodeURIComponent(q.title) + '.json', signal);
-  const data = JSON.parse(raw) as { metas?: { id: string; name: string; releaseInfo?: string }[] };
-  const hits = data.metas?.filter(hit => /^tt\d+$/.test(hit.id) &&
-    typeof hit.name === 'string' && normalized(hit.name) === normalized(q.title) &&
-    (!q.year || hit.releaseInfo?.startsWith(q.year)));
-  if (hits?.length === 1) return hits[0].id;
+    const data = JSON.parse(raw) as { metas?: { id: string; name: string; releaseInfo?: string }[] };
+    const hits = data.metas?.filter(hit => /^tt\d+$/.test(hit.id) &&
+      typeof hit.name === 'string' && normalized(hit.name) === normalized(q.title) &&
+      (!q.year || hit.releaseInfo?.startsWith(q.year)));
+    if (hits?.length === 1) return hits[0].id;
+  } catch {
+    if (signal.aborted) throw signal.reason;
+  }
   // Chinese and Japanese catalog titles may only exist under their local Wikipedia name.
   const wiki = /[\u3040-\u30ff]/.test(q.title) ? 'ja' : /\p{Script=Han}/u.test(q.title) ? 'zh' : '';
   if (!wiki) return;
-  const params = new URLSearchParams({ action: 'query', format: 'json', prop: 'pageprops',
-    titles: q.title, redirects: '1', origin: '*' });
-  const pages = JSON.parse(await readRemote('https://' + wiki + '.wikipedia.org/w/api.php?' + params, signal));
-  const page = Object.values(pages.query?.pages ?? {})[0] as { pageprops?: { wikibase_item?: string; disambiguation?: string } } | undefined;
-  const props = page?.pageprops;
-  if (!props || props.disambiguation !== undefined || !/^Q\d+$/.test(props.wikibase_item ?? '')) return;
-  const entity = JSON.parse(await readRemote('https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&origin=*&property=P345&entity=' + props.wikibase_item, signal));
-  const ids = (entity.claims?.P345 ?? []).map((c: { mainsnak?: { datavalue?: { value?: string } } }) => c.mainsnak?.datavalue?.value).filter((id: unknown) => typeof id === 'string' && /^tt\d+$/.test(id));
-  return ids.length === 1 ? ids[0] : undefined;
+  try {
+    const params = new URLSearchParams({ action: 'query', format: 'json', prop: 'pageprops',
+      titles: q.title, redirects: '1', origin: '*' });
+    const pages = JSON.parse(await readRemote('https://' + wiki + '.wikipedia.org/w/api.php?' + params, signal));
+    const page = Object.values(pages.query?.pages ?? {})[0] as { pageprops?: { wikibase_item?: string; disambiguation?: string } } | undefined;
+    const props = page?.pageprops;
+    if (!props || props.disambiguation !== undefined || !/^Q\d+$/.test(props.wikibase_item ?? '')) {
+      return await searchLocalizedId(q, wiki, signal);
+    }
+    const entity = JSON.parse(await readRemote('https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&origin=*&property=P345&entity=' + props.wikibase_item, signal));
+    const ids = (entity.claims?.P345 ?? []).map((c: { mainsnak?: { datavalue?: { value?: string } } }) => c.mainsnak?.datavalue?.value).filter((id: unknown) => typeof id === 'string' && /^tt\d+$/.test(id));
+    if (ids.length === 1) return ids[0];
+  } catch {
+    if (signal.aborted) throw signal.reason;
+  }
+  return searchLocalizedId(q, wiki, signal);
+}
+
+// Match a localized label or alias, then verify media type and release year.
+async function searchLocalizedId(q: SubtitleQuery, language: string, signal: AbortSignal): Promise<string | undefined> {
+  const params = new URLSearchParams({ action: 'wbsearchentities', format: 'json',
+    search: q.title, language, limit: '8', origin: '*' });
+  const data = JSON.parse(await readRemote('https://www.wikidata.org/w/api.php?' + params, signal));
+  const ids = (data.search ?? []).filter((item: { id?: string; match?: { text?: string } }) =>
+    /^Q\d+$/.test(item.id ?? '') && typeof item.match?.text === 'string' &&
+    normalized(item.match.text) === normalized(q.title)
+  ).map((item: { id: string }) => item.id);
+  if (!ids.length) return;
+  const entityParams = new URLSearchParams({ action: 'wbgetentities', format: 'json',
+    ids: ids.join('|'), props: 'claims', origin: '*' });
+  const entities = JSON.parse(await readRemote('https://www.wikidata.org/w/api.php?' + entityParams, signal));
+  const matches = new Set<string>();
+  for (const entity of Object.values(entities.entities ?? {})) {
+    const claims = (entity as { claims?: Record<string, { mainsnak?: { datavalue?: { value?: unknown } } }[]> }).claims;
+    if (!claims) continue;
+    const classes = (claims.P31 ?? []).map(c => (c.mainsnak?.datavalue?.value as { id?: string })?.id);
+    const allowed = q.series ? ['Q5398426', 'Q581714', 'Q15416'] : ['Q11424', 'Q24862', 'Q202866'];
+    if (!classes.some(id => id && allowed.includes(id))) continue;
+    if (q.year && !(claims.P577 ?? []).some(c =>
+      String((c.mainsnak?.datavalue?.value as { time?: string })?.time ?? '').startsWith('+' + q.year))) continue;
+    for (const claim of claims.P345 ?? []) {
+      const id = claim.mainsnak?.datavalue?.value;
+      if (typeof id === 'string' && /^tt\d+$/.test(id)) matches.add(id);
+    }
+  }
+  return matches.size === 1 ? [...matches][0] : undefined;
 }
 
 export async function lookupSubtitles(query: SubtitleQuery, language: SubtitleLanguage, manifests: string[], signal: AbortSignal) {
   if (query.series && (!query.season || !query.episode)) return [];
   const id = await resolveId(query, signal);
-  if (!id) return [];
+  if (!id) throw new Error('unresolved-title');
   const type = query.series ? 'series' : 'movie';
   const key = query.series ? [id, query.season, query.episode].join(':') : id;
   const results = await Promise.allSettled(manifests.map(async manifest => {
@@ -120,7 +161,8 @@ export function subtitleQuery(title: string, metadata: { imdb?: string; typeName
   const digits = '零一二三四五六七八九';
   const token = seasonMatch?.[1]?.replace('〇', '零') || seasonMatch?.[2] || '1';
   const season = /^\d+$/.test(token) ? Number(token) : token.includes('十')
-    ? (digits.indexOf(token.split('十')[0]) || 1) * 10 + digits.indexOf(token.split('十')[1])
+    ? (token.split('十')[0] ? digits.indexOf(token.split('十')[0]) : 1) * 10 +
+      (token.split('十')[1] ? digits.indexOf(token.split('十')[1]) : 0)
     : digits.indexOf(token);
   const episode = /^(?:第\s*)?(\d+)\s*(?:集|話|话|回)?$/.exec(label)?.[1] ||
     /(?:\bE(?:P)?|第)\s*(\d+)\s*(?:集|話|话|回|$)/i.exec(label)?.[1];

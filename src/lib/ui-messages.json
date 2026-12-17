@@ -1,4 +1,5 @@
 {
+  "未识别到影片，请指定 IMDb 编号后重试。": ["Title not identified. Enter an IMDb ID to retry.", "作品を特定できません。IMDb IDを指定してください。"],
   "关于 LibreTV": ["About LibreTV", "LibreTV について"],
   "LibreTV 是一个免费的在线视频搜索与观看平台。输入片名即可在多个点播源中聚合搜索， 无需注册、无内嵌广告、不存储任何视频文件。所有播放内容均来自第三方公开接口。": ["Search multiple video sources by title and watch without registration. All video streams are provided by external sources.", "タイトルで複数の配信元を検索し、登録せずに視聴できます。動画は外部の配信元から提供されます。"],
   "快捷键": ["Keyboard shortcuts", "キーボードショートカット"],

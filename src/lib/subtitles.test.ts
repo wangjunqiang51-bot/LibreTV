@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { defaultManifest, lookupSubtitles, manifestUrl, subtitleQuery, toWebVtt } from './subtitles';
+import { defaultManifest, lookupSubtitles, resolveId, manifestUrl, subtitleQuery, toWebVtt } from './subtitles';
 
 afterEach(() => vi.unstubAllGlobals());
 const signal = () => new AbortController().signal;
@@ -31,8 +31,33 @@ describe('external subtitles', () => {
     vi.stubGlobal('fetch', fetcher);
     expect(await lookupSubtitles({ title: 'Example', series: true }, 'en', [defaultManifest], signal())).toEqual([]);
     expect(fetcher).not.toHaveBeenCalled();
-    expect(await lookupSubtitles({ title: 'Example', series: false }, 'en', [defaultManifest], signal())).toEqual([]);
+    await expect(lookupSubtitles({ title: 'Example', series: false }, 'en', [defaultManifest], signal())).rejects.toThrow('unresolved-title');
     expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('continues localized lookup when the first catalog fails', async () => {
+    const fetcher = vi.fn()
+      .mockRejectedValueOnce(new Error('catalog unavailable'))
+      .mockResolvedValueOnce(Response.json({ query: { pages: { 1: { pageprops: { wikibase_item: 'Q1' } } } } }))
+      .mockResolvedValueOnce(Response.json({ claims: { P345: [{ mainsnak: { datavalue: { value: 'tt1535109' } } }] } }));
+    vi.stubGlobal('fetch', fetcher);
+    expect(await resolveId({ title: '菲利普船长', series: false }, signal())).toBe('tt1535109');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+  it('matches a localized alias when the exact Wikipedia page is missing', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ metas: [] }))
+      .mockResolvedValueOnce(Response.json({ query: { pages: {} } }))
+      .mockResolvedValueOnce(Response.json({ search: [{ id: 'Q1', match: { text: '菲利普船长' } }] }))
+      .mockResolvedValueOnce(Response.json({ entities: { Q1: { claims: {
+        P31: [{ mainsnak: { datavalue: { value: { id: 'Q11424' } } } }],
+        P577: [{ mainsnak: { datavalue: { value: { time: '+2013-01-01' } } } }],
+        P345: [{ mainsnak: { datavalue: { value: 'tt1535109' } } }],
+      } } } }));
+    vi.stubGlobal('fetch', fetcher);
+    expect(await resolveId({ title: '菲利普船长', year: '2013', series: false }, signal())).toBe('tt1535109');
+  });
+  it('parses round-number Chinese seasons', () => {
+    expect(subtitleQuery('示例 第十季', undefined, '第1集', 10).season).toBe(10);
+    expect(subtitleQuery('示例 第二十季', undefined, '第1集', 10).season).toBe(20);
   });
   it('queries the requested episode, filters languages and preserves custom priority', async () => {
     const fetcher = vi.fn().mockImplementation((url: string) => Response.json({ subtitles: [

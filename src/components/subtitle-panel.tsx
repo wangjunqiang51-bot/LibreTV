@@ -22,8 +22,9 @@ function readPreferences(): Preferences {
 }
 type Choice = { kind: 'auto' } | { kind: 'off' } | { kind: 'remote'; url: string } |
   { kind: 'file'; file: File };
-type Status = 'loading' | 'none' | 'ready' | 'failed' | 'off';
+type Status = 'loading' | 'none' | 'ready' | 'failed' | 'off' | 'unresolved';
 const messages: Record<Status, string> = {
+  unresolved: '未识别到影片，请指定 IMDb 编号后重试。',
   loading: '正在匹配字幕…', none: '没有匹配的字幕，可指定 IMDb 编号或导入文件。',
   ready: '字幕已加载', failed: '字幕读取失败，可换一个版本或导入文件。', off: '字幕已关闭',
 };
@@ -67,7 +68,7 @@ export function SubtitlePanel({ video, query }: { video: HTMLVideoElement; query
         if (controller.signal.aborted) return;
         setList(hits);
         setLookupState(hits.length ? 'ready' : 'none');
-      }).catch(() => { if (!controller.signal.aborted) setLookupState('failed'); });
+      }).catch(error => { if (!controller.signal.aborted) setLookupState(error instanceof Error && error.message === 'unresolved-title' ? 'unresolved' : 'failed'); });
     return () => controller.abort();
   }, [effective, prefs.auto, prefs.sources, lang, attempt]);
 
