@@ -62,6 +62,7 @@ export default function WatchPage() {
 
 function WatchContent() {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const [subtitleMedia, setSubtitleMedia] = useState<{ url: string; adFilter: boolean } | null>(null);
   const { tr, language } = useLanguage();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -144,6 +145,8 @@ function WatchContent() {
     if (episodes.length > 0) return Math.min(Math.max(indexParam, 0), episodes.length - 1);
     return indexParam;
   }, [episodes, indexParam]);
+
+  const subtitleVersion = JSON.stringify([sourceKey, source?.url, vodId, currentIndex, currentUrl, store.adFilter]);
 
   // 跳过片段按剧名记忆：换集不变，换源到同名资源也能命中。
   // 标题缺失（直连链接）时退回 source:vodId，至少保证本源本片可用。
@@ -340,6 +343,7 @@ function WatchContent() {
                 <PlayerShell
                   key={language}
                   onVideo={setVideo}
+                  onSubtitleMediaReady={setSubtitleMedia}
                   url={currentUrl}
                   title={videoTitle}
                   adFilter={store.adFilter}
@@ -385,8 +389,10 @@ function WatchContent() {
             </div>
 
             {video && currentUrl && <SubtitlePanel
-              key={JSON.stringify([sourceKey, vodId, currentIndex, currentUrl])}
+              key={subtitleVersion}
               video={video}
+              playbackVersion={subtitleVersion}
+              mediaReady={subtitleMedia?.url === currentUrl && subtitleMedia.adFilter === store.adFilter}
               query={subtitleQuery(titleParam || detailQuery.data?.videoInfo?.title || '', { ...detailQuery.data?.videoInfo, imdb: localized.media?.imdb || detailQuery.data?.videoInfo?.imdb,
                 typeName: localized.media?.kind === 'tv' ? 'series' : detailQuery.data?.videoInfo?.typeName },
                 detailQuery.data?.episodeLabels?.[currentIndex] || '', episodes.length)}

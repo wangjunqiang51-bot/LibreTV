@@ -17,6 +17,11 @@ const languageCodes: Record<SubtitleLanguage, string[]> = {
   ja: ['ja', 'jpn'], en: ['en', 'eng'],
 };
 
+export function subtitleLanguage(tag: string): SubtitleLanguage | undefined {
+  const code = tag.trim().toLowerCase().split(/[-_]/)[0];
+  return (Object.keys(languageCodes) as SubtitleLanguage[]).find(language => languageCodes[language].includes(code));
+}
+
 export function httpsUrl(raw: string): string {
   const url = new URL(raw);
   if (url.protocol !== 'https:' || url.username || url.password) throw new Error('invalid URL');
@@ -148,8 +153,8 @@ export async function lookupSubtitles(query: SubtitleQuery, language: SubtitleLa
     if (!Array.isArray(data.subtitles)) throw new Error('invalid catalog');
     const candidates: SubtitleCandidate[] = [];
     for (const item of data.subtitles) {
-      const lang = String(item?.lang ?? '').toLowerCase().split(/[-_]/)[0];
-      if (!languageCodes[language].includes(lang) || typeof item.url !== 'string') continue;
+      const lang = subtitleLanguage(String(item?.lang ?? ''));
+      if (lang !== language || typeof item.url !== 'string') continue;
       try {
         candidates.push({ url: httpsUrl(item.url), language,
           label: String(item.subtitleFileName || item.movieReleaseName || item.label || item.id || lang).slice(0, 200) + ' · ' + endpoint.host });

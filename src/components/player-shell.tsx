@@ -87,6 +87,7 @@ interface PlayerShellProps {
   onPendingStart: (start: number | null) => void;
   /** 播放器创建/销毁时回调，供播放页读取精确播放位置 */
   onVideo?: (video: HTMLVideoElement | null) => void;
+  onSubtitleMediaReady?: (source: { url: string; adFilter: boolean } | null) => void;
   onPlayerApi?: (api: PlayerSkipApi | null) => void;
   /** 快捷键（Shift+I/O/S/E）记录片段时回调，由父级做校验与写入 */
   onRecordSegment?: (segment: SkipSegment) => void;
@@ -127,6 +128,7 @@ export function PlayerShell({
   pendingStart,
   onPendingStart,
   onVideo,
+  onSubtitleMediaReady,
   onPlayerApi,
   onRecordSegment,
   episodeKey,
@@ -190,6 +192,7 @@ export function PlayerShell({
   const restoreOverrideRef = useRef<number | null>(null);
   // 某些 HLS 源在 MANIFEST_PARSED 时 duration 仍未就绪，延迟到媒体元数据可用后恢复
   const restoreCleanupRef = useRef<(() => void) | null>(null);
+  const subtitleMediaCleanupRef = useRef<(() => void) | null>(null);
   // timeupdate 续跑预取的游标：必须按集清零，否则会沿用上一集的时间戳推迟首次续跑
   const lastPrefetchEnsureRef = useRef(0);
   // setupHls 可能改走代理形式，video:error 重试要用最近一次的地址
@@ -426,6 +429,14 @@ export function PlayerShell({
     hlsRef.current?.destroy();
     hlsRef.current = null;
     currentMediaUrlRef.current = mediaUrl;
+    subtitleMediaCleanupRef.current?.();
+    onSubtitleMediaReady?.(null);
+    const subtitleSource = { url: propsRef.current.url, adFilter: propsRef.current.adFilter };
+    const markSubtitleReady = () => onSubtitleMediaReady?.(subtitleSource);
+    // HLS can restore a known duration before the video element loads metadata.
+    // Subtitle readiness must survive the removal of the restore listeners.
+    video.addEventListener('loadedmetadata', markSubtitleReady, { once: true });
+    subtitleMediaCleanupRef.current = () => video.removeEventListener('loadedmetadata', markSubtitleReady);
     const triggerRestore = attachRestoreListeners(video, mediaUrl);
 
     if (isNativeMediaUrl(mediaUrl)) {
@@ -1016,6 +1027,9 @@ export function PlayerShell({
       // 播放页可能仍持有读取接口：销毁前显式置空，避免「记录当前」读到已销毁实例
       propsRef.current.onPlayerApi?.(null);
       onVideo?.(null);
+      subtitleMediaCleanupRef.current?.();
+      subtitleMediaCleanupRef.current = null;
+      onSubtitleMediaReady?.(null);
       art.destroy();
       artRef.current = null;
     };

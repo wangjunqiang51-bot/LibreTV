@@ -1,4 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
+import type { SubtitleLanguage } from './subtitles';
 import type { SourceConfig } from './types';
 // 仅类型引入：store.ts 运行时会引用本模块，反向只取类型不会形成运行时循环
 import type { LiveProbeEntry } from './store';
@@ -76,12 +77,23 @@ export interface DownloadTaskEntry {
   updatedAt: number;
 }
 
+export interface SubtitleVersionEntry {
+  key: string;
+  version: string;
+  language: SubtitleLanguage;
+  duration: number;
+  vtt: string;
+  manuallyVerified: boolean;
+  savedAt: number;
+}
+
 export const db = new Dexie('libretv') as Dexie & {
   history: EntityTable<HistoryEntry, 'id'>;
   progress: EntityTable<ProgressEntry, 'key'>;
   searchHistory: EntityTable<SearchHistoryEntry, 'text'>;
   liveProbe: EntityTable<LiveProbeEntry & { url: string }, 'url'>;
   segmentMeta: EntityTable<SegmentMetaEntry, 'key'>;
+  subtitles: EntityTable<SubtitleVersionEntry, 'key'>;
   downloads: EntityTable<DownloadTaskEntry, 'id'>;
 };
 
@@ -100,6 +112,10 @@ db.version(2).stores({
 db.version(3).stores({
   segmentMeta: 'key, episodeKey, lastAccess',
   downloads: 'id, createdAt',
+});
+
+db.version(4).stores({
+  subtitles: 'key, version, savedAt',
 });
 
 export const MAX_HISTORY = 100;
