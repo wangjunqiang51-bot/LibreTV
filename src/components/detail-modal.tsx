@@ -1,5 +1,6 @@
 'use client';
 
+import { useLocalizedMedia } from './media-catalog';
 import { useLanguage } from '@/components/language';
 
 import { useEffect, useRef, useState } from 'react';
@@ -91,6 +92,8 @@ export function DetailModal({ item, onClose }: { item: SearchResultItem | null; 
     return () => window.removeEventListener('keydown', handler);
   }, [item, onClose]);
 
+  const localized = useLocalizedMedia(item?.name || '', item?.year, item?.typeName, Boolean(item));
+
   if (!item) return null;
 
   const episodes = detail ? (reversed ? [...detail.episodes].reverse() : detail.episodes) : [];
@@ -146,7 +149,8 @@ export function DetailModal({ item, onClose }: { item: SearchResultItem | null; 
       >
         <div className="flex items-start justify-between gap-4 p-5 pb-3 border-b border-line shrink-0">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold text-content break-words">{item.name}</h2>
+            <h2 className="text-lg font-semibold text-content break-words">{localized.title}</h2>
+            {localized.title !== item.name && <p title={tr('来源提供的原名')} className="mt-1 text-xs text-muted">{item.name}</p>}
             <span className="text-sm text-faint">{item.sourceName}</span>
           </div>
           <button
@@ -193,8 +197,8 @@ export function DetailModal({ item, onClose }: { item: SearchResultItem | null; 
                       ))}
                     </div>
                   )}
-                  {info?.desc && (
-                    <p className="text-sm text-muted leading-relaxed line-clamp-3">{info.desc}</p>
+                  {(localized.overview || info?.desc) && (
+                    <p className="text-sm text-muted leading-relaxed line-clamp-3">{localized.overview || info?.desc}</p>
                   )}
                 </div>
               </div>

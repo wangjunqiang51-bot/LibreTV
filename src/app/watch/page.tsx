@@ -1,5 +1,6 @@
 'use client';
 
+import { useLocalizedMedia } from '@/components/media-catalog';
 import { SubtitlePanel } from '@/components/subtitle-panel';
 import { subtitleQuery } from '@/lib/subtitles';
 import { LanguageSelect, useLanguage } from '@/components/language';
@@ -126,6 +127,9 @@ function WatchContent() {
 
   const episodes = useMemo(() => detailQuery.data?.episodes ?? [], [detailQuery.data]);
   const videoTitle = titleParam || detailQuery.data?.videoInfo?.title || '未知视频';
+  const localized = useLocalizedMedia(videoTitle, detailQuery.data?.videoInfo?.year,
+    detailQuery.data?.videoInfo?.typeName || (episodes.length > 1 ? 'series' : undefined));
+
 
   // 当前播放地址：优先取剧集列表中的当前集，其次直连 URL 参数
   const currentUrl = useMemo(() => {
@@ -297,7 +301,7 @@ function WatchContent() {
           <LanguageSelect />
           <HomeButton />
           <div className="min-w-0">
-            <h1 className="text-sm font-medium text-content truncate">{videoTitle === '未知视频' ? tr(videoTitle) : videoTitle}</h1>
+            <h1 className="text-sm font-medium text-content truncate">{videoTitle === '未知视频' ? tr(videoTitle) : localized.title}</h1>
             <p className="text-xs text-faint">
               {source.name === '自定义源' ? tr('自定义源') : source.name}
               {episodes.length > 0 && tr(" · 第 {0}/{1} 集", currentIndex + 1, episodes.length)}
@@ -383,7 +387,8 @@ function WatchContent() {
             {video && currentUrl && <SubtitlePanel
               key={JSON.stringify([sourceKey, vodId, currentIndex, currentUrl])}
               video={video}
-              query={subtitleQuery(titleParam || detailQuery.data?.videoInfo?.title || '', detailQuery.data?.videoInfo,
+              query={subtitleQuery(titleParam || detailQuery.data?.videoInfo?.title || '', { ...detailQuery.data?.videoInfo, imdb: localized.media?.imdb || detailQuery.data?.videoInfo?.imdb,
+                typeName: localized.media?.kind === 'tv' ? 'series' : detailQuery.data?.videoInfo?.typeName },
                 detailQuery.data?.episodeLabels?.[currentIndex] || '', episodes.length)}
             />}
             {/* 操作栏 */}

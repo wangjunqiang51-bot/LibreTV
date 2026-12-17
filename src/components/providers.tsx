@@ -2,6 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
+import { MediaCatalogProvider } from './media-catalog';
 import { LanguageProvider } from './language';
 import { ToastProvider } from './toast';
 import { AuthProvider } from './auth';
@@ -51,7 +52,7 @@ export function Providers({ children }: { children: ReactNode }) {
           {/* 全站常驻：下载事件监听（enqueueDownload）依赖它存在——
               挂在 Header 里会让 /watch 等不渲染 Header 的页面派发的事件凭空丢失 */}
           <GlobalDownloadManager />
-          <AuthProvider>{children}</AuthProvider>
+          <AuthProvider><MediaCatalogProvider>{children}</MediaCatalogProvider></AuthProvider>
         </ToastProvider>
       </ThemeProvider></LanguageProvider>
     </QueryClientProvider>

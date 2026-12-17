@@ -62,6 +62,9 @@ describe('external subtitles', () => {
     vi.stubGlobal('fetch', fetcher);
     expect(await resolveId({ title: '菲利普船长', year: '2013', series: false }, signal())).toBe('tt1535109');
   });
+  it('treats a single available anime episode as a series', () => {
+    expect(subtitleQuery('鬼灭之刃', { typeName: '日本动漫' }, '第01集', 1)).toMatchObject({ series: true, season: 1, episode: 1 });
+  });
   it('parses round-number Chinese seasons', () => {
     expect(subtitleQuery('示例 第十季', undefined, '第1集', 10).season).toBe(10);
     expect(subtitleQuery('示例 第二十季', undefined, '第1集', 10).season).toBe(20);

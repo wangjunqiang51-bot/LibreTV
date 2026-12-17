@@ -1,5 +1,6 @@
 'use client';
 
+import { LocalizedTitle } from './media-catalog';
 import { useLanguage } from '@/components/language';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -195,7 +196,7 @@ export function AggregatedCard({
         <div className="p-2.5 flex flex-col flex-grow min-w-0">
           <div className="flex-grow">
             <h3 className="font-semibold text-sm text-content mb-1.5 line-clamp-2" title={group.name}>
-              {group.name}
+              <LocalizedTitle title={group.name} year={group.year} type={group.typeName} />
             </h3>
             <div className="flex flex-wrap gap-1 mb-1.5">
               {group.typeName && <span className="tag bg-accent/15 text-accent">{group.typeName}</span>}
@@ -375,7 +376,7 @@ export function VideoCard({ item, onClick }: { item: SearchResultItem; onClick: 
         <div className="p-2.5 flex flex-col flex-grow min-w-0">
           <div className="flex-grow">
             <h3 className="font-semibold text-sm text-content mb-1.5 line-clamp-2" title={item.name}>
-              {item.name}
+              <LocalizedTitle title={item.name} year={item.year} type={item.typeName} />
             </h3>
             <div className="flex flex-wrap gap-1 mb-1.5">
               {item.typeName && <span className="tag bg-accent/15 text-accent">{item.typeName}</span>}
@@ -438,7 +439,7 @@ export function DoubanCard({ item, onClick }: { item: { title: string; cover: st
       </div>
       <div className="p-2">
         <div className="text-xs font-medium text-content truncate" title={item.title}>
-          {item.title}
+          <LocalizedTitle title={item.title} />
         </div>
       </div>
     </div>

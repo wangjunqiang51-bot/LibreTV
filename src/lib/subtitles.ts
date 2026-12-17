@@ -170,7 +170,7 @@ export function subtitleQuery(title: string, metadata: { imdb?: string; typeName
     : digits.indexOf(token);
   const episode = /^(?:第\s*)?(\d+)\s*(?:集|話|话|回)?$/.exec(label)?.[1] ||
     /(?:\bE(?:P)?|第)\s*(\d+)\s*(?:集|話|话|回|$)/i.exec(label)?.[1];
-  const series = count > 1 || Boolean(seasonMatch) || /剧|ドラマ|series/i.test(metadata?.typeName || '');
+  const series = count > 1 || Boolean(seasonMatch) || /剧|动漫|动画|アニメ|ドラマ|series|anime/i.test(metadata?.typeName || '');
   return {
     title: title.replace(seasonMatch?.[0] || /$^/, '').trim(),
     imdb: metadata?.imdb, year: metadata?.year?.match(/\d{4}/)?.[0], series,

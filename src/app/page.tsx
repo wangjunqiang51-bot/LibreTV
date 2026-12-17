@@ -1,5 +1,7 @@
 'use client';
 
+import { useMediaCatalog } from '@/components/media-catalog';
+import { searchWithCatalog } from '@/lib/catalog-search';
 import { useLanguage } from '@/components/language';
 
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +12,6 @@ import { RecommendSection } from '@/components/douban-section';
 import { DetailModal } from '@/components/detail-modal';
 import { AggregatedCard, aggregateResults } from '@/components/video-card';
 import { useAppStore, resolveSource, isInDisabledSubscription, isSourceDisabled } from '@/lib/store';
-import { api } from '@/lib/client-api';
 import type { SearchResultItem, SourceSearchOutcome } from '@/lib/types';
 import { SearchHistoryDropdown, useSearchHistory } from '@/components/search-history';
 import { cn, formatDisableTtl, validateSourceUrl } from '@/lib/utils';
@@ -36,6 +37,7 @@ export default function HomePage() {
 
 function HomeContent() {
   const { tr } = useLanguage();
+  const catalog = useMediaCatalog();
   const searchParams = useSearchParams();
   const router = useRouter();
   const { toast } = useToast();
@@ -102,7 +104,7 @@ function HomeContent() {
   );
 
   const searchQuery = useQuery({
-    queryKey: ['search', urlQuery, querySourceSignature, yellowFilter],
+    queryKey: ['search', urlQuery, querySourceSignature, yellowFilter, catalog.enabled, catalog.revision],
     // 与 runSearch 的截断规则保持一致：顶栏搜索 / 手动构造长链接不会绕过上限
     queryFn: ({ signal }) => {
       setStreamedOutcomes([]);
@@ -112,7 +114,8 @@ function HomeContent() {
         (s) => !isSourceDisabled({ sourceHealth: useAppStore.getState().sourceHealth }, s.key)
       );
       if (sources.length === 0) return { list: [], failures: [] };
-      return api.search(urlQuery.slice(0, 100), sources, yellowFilter, {
+      return searchWithCatalog(urlQuery.slice(0, 100), sources, yellowFilter, {
+        credential: catalog.credential, enabled: catalog.enabled,
         signal,
         // 逐源结算即更新：结果边搜边渲染，同时滚动健康度
         onSource: (outcome) => {
@@ -197,6 +200,9 @@ function HomeContent() {
           />
         )}
 
+        {searchQuery.data && 'catalogWarning' in searchQuery.data && searchQuery.data.catalogWarning && (
+          <p className="mb-3 text-sm text-muted" role="status">{tr('译名查询失败，已按原文搜索。')}</p>
+        )}
         {/* 搜索区 */}
         <section className={cn('flex flex-col items-center', urlQuery ? 'mb-6' : 'mt-8 mb-8')}>
           {!urlQuery && (
