@@ -1,10 +1,15 @@
 'use client';
 
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLanguage } from './language';
+import { useEmbeddedSubtitles, useSubtitleVersions, useVerifiedSubtitle } from './use-subtitle-playback';
+import { matchesPlaybackDuration, rememberSubtitleVersion } from '@/lib/subtitle-cache';
+import { retimeWebVtt } from '@/lib/subtitle-timing';
 import { defaultManifest, httpsUrl, lookupSubtitles, manifestUrl, readRemote, toWebVtt,
   type SubtitleCandidate, type SubtitleLanguage, type SubtitleQuery } from '@/lib/subtitles';
 
+const emptyCandidates: SubtitleCandidate[] = [];
 const storageKey = 'libretv-subtitle-settings';
 interface Preferences { language: 'auto' | SubtitleLanguage; auto: boolean; sources: string[] }
 const defaults: Preferences = { language: 'auto', auto: true, sources: [] };
@@ -22,15 +27,19 @@ function readPreferences(): Preferences {
 }
 type Choice = { kind: 'auto' } | { kind: 'off' } | { kind: 'remote'; url: string } |
   { kind: 'file'; file: File };
-type Status = 'loading' | 'none' | 'ready' | 'failed' | 'off' | 'unresolved' | 'episode';
+type Status = 'loading' | 'none' | 'ready' | 'failed' | 'off' | 'unresolved' | 'episode' | 'native' | 'synced' | 'confirmed' | 'checking' | 'unverified';
 const messages: Record<Status, string> = {
   episode: '未识别到季集，请在匹配设置中指定 IMDb编号:季:集。',
   unresolved: '未识别到影片，请指定 IMDb 编号后重试。',
   loading: '正在匹配字幕…', none: '已识别作品，字幕源未提供所选语言。可添加字幕源或导入文件。',
+  native: '正在使用片源自带字幕', synced: '已自动校准', confirmed: '已使用你确认过的字幕',
+  checking: '正在核对字幕时间轴…', unverified: '已找到候选字幕，请选一个版本检查时间轴。',
   ready: '字幕已加载', failed: '字幕读取失败，可换一个版本或导入文件。', off: '字幕已关闭',
 };
 
-export function SubtitlePanel({ video, query }: { video: HTMLVideoElement; query: SubtitleQuery }) {
+export function SubtitlePanel({ video, query, playbackVersion, mediaReady }: {
+  video: HTMLVideoElement; query: SubtitleQuery; playbackVersion: string; mediaReady: boolean;
+}) {
   const { language, tr } = useLanguage();
   const [prefs, setPrefs] = useState<Preferences>(readPreferences);
   const lang = prefs.language === 'auto' ? language : prefs.language;
@@ -41,17 +50,51 @@ export function SubtitlePanel({ video, query }: { video: HTMLVideoElement; query
   const [override, setOverride] = useState('');
   const [issue, setIssue] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [list, setList] = useState<SubtitleCandidate[]>([]);
   const [choice, setChoice] = useState<Choice>({ kind: prefs.auto ? 'auto' : 'off' });
-  const [lookupState, setLookupState] = useState<Status>('loading');
   const [trackState, setTrackState] = useState<Status>('loading');
   const fileInput = useRef<HTMLInputElement>(null);
+  const [duration, setDuration] = useState(0);
+  const [offset, setOffset] = useState(0);
+  const [manualTrack, setManualTrack] = useState<{ source: string | File; vtt: string }>();
+  const [saved, setSaved] = useState(false);
+  const activeDuration = mediaReady ? duration : 0;
+  const embedded = useEmbeddedSubtitles(video, lang,
+    choice.kind === 'auto' ? 'auto' : choice.kind === 'off' ? 'off' : 'manual', mediaReady);
   const { title, imdb, year, series, season, episode, openSubtitlesSeason, jimakuEntry } = query;
   const effective = useMemo<SubtitleQuery>(() => {
     if (!override) return { title, imdb, year, series, season, episode, openSubtitlesSeason, jimakuEntry };
     const [id, s, e] = override.split(':');
     return { title, imdb: id, series: Boolean(s), season: Number(s), episode: Number(e) };
   }, [title, imdb, year, series, season, episode, openSubtitlesSeason, jimakuEntry, override]);
+
+  const cache = useSubtitleVersions(JSON.stringify([playbackVersion, override]));
+  const hasSaved = cache.versions.some(entry => entry.language === lang && matchesPlaybackDuration(entry.duration, activeDuration));
+  const lookup = useQuery({
+    queryKey: ['subtitles', effective, lang, prefs.sources, attempt],
+    queryFn: ({ signal }) => lookupSubtitles(effective, lang, [...prefs.sources, defaultManifest], signal),
+    enabled: cache.loaded && mediaReady && (prefs.auto || attempt > 0) &&
+      ((!embedded.preferred && !hasSaved) || attempt > 0),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+  const list = lookup.data ?? emptyCandidates;
+  const verified = useVerifiedSubtitle(list, activeDuration, embedded, cache, lang, choice.kind === 'auto');
+  const manualSource = choice.kind === 'remote' ? choice.url : choice.kind === 'file' ? choice.file : undefined;
+  const file = choice.kind === 'file' ? choice.file : undefined;
+  const manualVtt = manualTrack?.source === manualSource ? manualTrack?.vtt : undefined;
+  const vtt = !mediaReady ? undefined
+    : choice.kind === 'auto' && !embedded.preferred ? verified.vtt : manualVtt;
+
+  useEffect(() => {
+    const updateDuration = () => setDuration(Number.isFinite(video.duration) ? video.duration : 0);
+    updateDuration();
+    video.addEventListener('durationchange', updateDuration);
+    video.addEventListener('loadedmetadata', updateDuration);
+    return () => {
+      video.removeEventListener('durationchange', updateDuration);
+      video.removeEventListener('loadedmetadata', updateDuration);
+    };
+  }, [video, mediaReady]);
 
   function update(patch: Partial<Preferences>) {
     setPrefs(previous => ({ ...previous, ...patch }));
@@ -60,59 +103,68 @@ export function SubtitlePanel({ video, query }: { video: HTMLVideoElement; query
     try { localStorage.setItem(storageKey, JSON.stringify(prefs)); } catch {}
   }, [prefs]);
   useEffect(() => {
+    if (!manualSource) return;
     const controller = new AbortController();
-    setList([]);
-    if (!prefs.auto && !attempt) { setLookupState('off'); return; }
-    setLookupState('loading');
-    lookupSubtitles(effective, lang, [...prefs.sources, defaultManifest], controller.signal)
-      .then(hits => {
-        if (controller.signal.aborted) return;
-        setList(hits);
-        setLookupState(hits.length ? 'ready' : 'none');
-      }).catch(error => { if (!controller.signal.aborted) setLookupState(error instanceof Error && error.message === 'unresolved-title' ? 'unresolved'
-        : error instanceof Error && error.message === 'unresolved-episode' ? 'episode' : 'failed'); });
-    return () => controller.abort();
-  }, [effective, prefs.auto, prefs.sources, lang, attempt]);
-
-  const url = choice.kind === 'auto' ? list[0]?.url : choice.kind === 'remote' ? choice.url : undefined;
-  const file = choice.kind === 'file' ? choice.file : undefined;
-  useEffect(() => {
-    if (!url && !file) return;
-    const controller = new AbortController();
-    let element: HTMLTrackElement | undefined;
-    let objectUrl: string | undefined;
     setTrackState('loading');
-    async function apply() {
-      if (file && file.size > 4 * 1024 * 1024) throw new Error('file too large');
-      const text = file ? await file.text() : await readRemote(url!, controller.signal);
-      if (controller.signal.aborted) return;
-      const vtt = toWebVtt(text);
-      objectUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt;charset=utf-8' }));
-      element = document.createElement('track');
-      element.kind = 'subtitles';
-      element.label = file?.name || ({ zh: '中文', ja: '日本語', en: 'English' }[lang]);
-      element.srclang = lang;
-      element.onload = () => {
-        if (!controller.signal.aborted) setTrackState(element?.track.cues?.length ? 'ready' : 'failed');
-      };
-      element.onerror = () => { if (!controller.signal.aborted) setTrackState('failed'); };
-      element.src = objectUrl;
-      video.append(element);
-      element.track.mode = 'showing';
-    }
-    apply().catch(() => { if (!controller.signal.aborted) setTrackState('failed'); });
-    return () => {
-      controller.abort();
-      if (element) { element.track.mode = 'disabled'; element.remove(); }
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [video, url, file, lang]);
+    setManualTrack(undefined);
+    void (async () => {
+      if (typeof manualSource !== 'string' && manualSource.size > 4 * 1024 * 1024) throw new Error('file too large');
+      const text = typeof manualSource === 'string' ? await readRemote(manualSource, controller.signal) : await manualSource.text();
+      if (!controller.signal.aborted) setManualTrack({ source: manualSource, vtt: toWebVtt(text) });
+    })().catch(() => { if (!controller.signal.aborted) setTrackState('failed'); });
+    return () => controller.abort();
+  }, [manualSource]);
 
-  const status = choice.kind === 'off' ? 'off' : url || file ? trackState : lookupState;
-  const selectVersion = (value: string) => {
+  useEffect(() => {
+    if (!vtt) return;
+    const corrected = manualSource && offset ? retimeWebVtt(vtt, offset) : vtt;
+    const objectUrl = URL.createObjectURL(new Blob([corrected], { type: 'text/vtt;charset=utf-8' }));
+    const element = document.createElement('track');
+    element.dataset.libretvSubtitle = '';
+    element.kind = 'subtitles';
+    element.label = file?.name || ({ zh: '中文', ja: '日本語', en: 'English' }[lang]);
+    element.srclang = lang;
+    element.onload = () => setTrackState(element.track.cues?.length ? 'ready' : 'failed');
+    element.onerror = () => setTrackState('failed');
+    setTrackState('loading');
+    element.src = objectUrl;
+    video.append(element);
+    element.track.mode = 'showing';
+    return () => {
+      element.onload = null;
+      element.onerror = null;
+      element.track.mode = 'disabled';
+      element.remove();
+      URL.revokeObjectURL(objectUrl);
+    };
+  }, [video, vtt, file, lang, manualSource, offset]);
+
+  let status: Status = lookup.isError
+    ? lookup.error.message === 'unresolved-title' ? 'unresolved'
+      : lookup.error.message === 'unresolved-episode' ? 'episode' : 'failed'
+    : lookup.isSuccess ? 'none' : 'loading';
+  if (choice.kind === 'off') status = 'off';
+  else if (embedded.preferred) status = 'native';
+  else if (manualSource) status = trackState;
+  else if (vtt) status = trackState === 'ready' ? verified.manuallyVerified ? 'confirmed' : 'synced' : trackState;
+  else if (verified.busy) status = 'checking';
+  else if (list.length) status = 'unverified';
+
+  function selectVersion(value: string) {
     setIssue('');
+    setOffset(0);
+    setSaved(false);
     setChoice(value === 'auto' ? { kind: 'auto' } : value === 'off' ? { kind: 'off' } : { kind: 'remote', url: value });
-  };
+  }
+
+  async function confirmSubtitle() {
+    if (!cache.key || !manualVtt) return;
+    const ok = await rememberSubtitleVersion(cache.key, lang, activeDuration, retimeWebVtt(manualVtt, offset), true);
+    setSaved(ok);
+    if (ok) cache.refresh();
+    else setIssue('无法保存此字幕，请检查浏览器存储。');
+  }
+
   return <details className="mt-3 rounded-lg border border-line px-3 py-2 text-sm">
     <summary className="cursor-pointer font-medium">{tr('字幕')} · <span role="status" className="text-muted">{tr(messages[status])}</span></summary>
     <div className="mt-3 grid gap-3">
@@ -123,7 +175,8 @@ export function SubtitlePanel({ video, query }: { video: HTMLVideoElement; query
       <div className="flex flex-wrap items-center gap-2">
         <label>{tr('字幕语言')} <select className="input" value={prefs.language} onChange={e => {
           update({ language: e.target.value as Preferences['language'] });
-          setChoice({ kind: 'auto' }); setAttempt(n => n + 1);
+          selectVersion('auto');
+          if (!prefs.auto) setAttempt(n => n + 1);
         }}>
           <option value="auto">{tr('跟随界面')}</option><option value="zh">中文</option>
           <option value="ja">日本語</option><option value="en">English</option>
@@ -146,10 +199,19 @@ export function SubtitlePanel({ video, query }: { video: HTMLVideoElement; query
         <button type="button" className="btn-ghost btn-sm" onClick={() => fileInput.current?.click()}>{tr('导入字幕文件')}</button>
         <input ref={fileInput} hidden type="file" accept=".srt,.vtt" onChange={e => {
           const picked = e.target.files?.[0];
-          if (picked) { setIssue(''); setChoice({ kind: 'file', file: picked }); }
+          if (picked) { selectVersion('auto'); setChoice({ kind: 'file', file: picked }); }
           e.target.value = '';
         }} />
       </form>
+      {manualVtt && <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="btn-ghost btn-sm" disabled={offset <= -300}
+          onClick={() => { setOffset(value => value - 0.25); setSaved(false); }}>{tr('字幕提前 0.25 秒')}</button>
+        <button type="button" className="btn-ghost btn-sm" disabled={offset >= 300}
+          onClick={() => { setOffset(value => value + 0.25); setSaved(false); }}>{tr('字幕延后 0.25 秒')}</button>
+        <span>{tr('偏移 {0} 秒', (offset > 0 ? '+' : '') + offset.toFixed(2))}</span>
+        <button type="button" className="btn-ghost btn-sm" disabled={saved || !cache.key || activeDuration <= 0 || trackState !== 'ready'}
+          onClick={() => void confirmSubtitle()}>{tr(saved ? '已记住当前版本' : '确认对齐并记住')}</button>
+      </div>}
       <details className="text-muted"><summary className="cursor-pointer">{tr('字幕源与匹配设置')}</summary>
         <p className="my-2 text-xs">{tr('默认使用 OpenSubtitles v3；部分动漫补充 Jimaku 日文字幕。可添加 Stremio 字幕源，自定义源优先。')}</p>
         {prefs.sources.map(source => <div key={source} className="flex items-center gap-2">
