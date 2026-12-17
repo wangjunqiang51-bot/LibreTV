@@ -72,6 +72,10 @@ export async function resolveId(q: SubtitleQuery, signal: AbortSignal): Promise<
       typeof hit.name === 'string' && normalized(hit.name) === normalized(q.title) &&
       (!q.year || hit.releaseInfo?.startsWith(q.year)));
     if (hits?.length === 1) return hits[0].id;
+    // A localized search can return the sole matching title in its original language.
+    const only = data.metas?.length === 1 ? data.metas[0] : undefined;
+    if (only && /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(q.title) &&
+      /^tt\d+$/.test(only.id) && (!q.year || only.releaseInfo?.startsWith(q.year))) return only.id;
   } catch {
     if (signal.aborted) throw signal.reason;
   }
