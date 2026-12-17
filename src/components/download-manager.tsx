@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Drawer } from './drawer';
 import { Icon } from './icon';
@@ -56,6 +58,7 @@ interface RunningHandle {
 }
 
 export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
+  const { tr } = useLanguage();
   const { toast } = useToast();
   const [tasks, setTasks] = useState<DownloadTaskEntry[]>([]);
   const [capability, setCapability] = useState<'fs-access' | 'memory'>('memory');
@@ -159,8 +162,8 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
           void clearDownloadChunks(entry.id);
           toast(
             savedToDisk
-              ? `《${entry.title}》已保存到所选位置`
-              : `《${entry.title}》已生成，请在浏览器下载列表确认；没保存成功可点「保存到设备」`,
+              ? tr("《{0}》已保存到所选位置", entry.title)
+              : tr("《{0}》已生成，请在浏览器下载列表确认；没保存成功可点「保存到设备」", entry.title),
             'success'
           );
         })
@@ -170,7 +173,7 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
           await releaseTarget(entry.id, target);
           if (abort.signal.aborted) return; // 用户取消：状态已在取消处理里写好
           await updateEntry(entry.id, { status: 'error' });
-          toast(`《${entry.title}》下载失败：${err.message}`, 'error');
+          toast(tr("《{0}》下载失败：{1}", entry.title, err.message), 'error');
         })
         .finally(() => {
           running.current.delete(entry.id);
@@ -206,7 +209,7 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
       // 无 Cache Storage（HTTP 访问 / 老浏览器）时下载必然失败——分片无处暂存。
       // 在入队这一步就讲清楚，别让用户等到任务跑到一半才看到报错
       if (!supportsChunkCache()) {
-        toast('当前环境不支持下载缓存（需通过 HTTPS 访问），无法下载', 'error');
+        toast(tr('当前环境不支持下载缓存（需通过 HTTPS 访问），无法下载'), 'error');
         return;
       }
       void (async () => {
@@ -230,14 +233,14 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
           targets.current.setPending(id, target);
         } catch (err) {
           if (err instanceof Error && err.message.includes('取消')) {
-            toast('已取消下载', 'info');
+            toast(tr('已取消下载'), 'info');
             return;
           }
         }
         await db.downloads.put(entry);
         refresh();
         scheduleNext();
-        toast(`《${detail.title}》已加入下载队列`, 'success');
+        toast(tr("《{0}》已加入下载队列", detail.title), 'success');
       })();
     };
 
@@ -245,7 +248,7 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
     return () => {
       window.removeEventListener(ADD_TASK_EVENT, onAdd);
     };
-  }, [refresh, scheduleNext, toast]);
+  }, [refresh, scheduleNext, toast, tr]);
 
   // 抽屉打开时：刷新保存能力与任务列表，并启动排队中的任务
   useEffect(() => {
@@ -262,7 +265,7 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
     // 以落库结果为准回写 state：存储不可用（隐私模式）时 UI 不能假装已保存
     setProxy(saveDownloadSettings({ proxy: next }).proxy);
     toast(
-      next ? '已开启下载中转，新任务经服务器转发' : '已关闭下载中转，新任务直连源站',
+      next ? tr('已开启下载中转，新任务经服务器转发') : tr('已关闭下载中转，新任务直连源站'),
       'info'
     );
   };
@@ -283,7 +286,7 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
         await updateEntry(entry.id, { status: 'waiting' });
         scheduleNext();
       } catch (err) {
-        if (err instanceof Error && err.message.includes('取消')) toast('已取消', 'info');
+        if (err instanceof Error && err.message.includes('取消')) toast(tr('已取消'), 'info');
       }
       return;
     }
@@ -299,11 +302,11 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
     const target = savedTargets.current.get(entry.id);
     const url = target?.savedUrl();
     if (!target || !url) {
-      toast('暂存数据已失效，请重新下载', 'error');
+      toast(tr('暂存数据已失效，请重新下载'), 'error');
       return;
     }
     triggerBrowserDownload(url, target.filename || `${entry.title}.${entry.format.toLowerCase()}`);
-    toast(`已再次把《${entry.title}》交给浏览器保存，请在下载列表中确认`, 'info');
+    toast(tr("已再次把《{0}》交给浏览器保存，请在下载列表中确认", entry.title), 'info');
   };
 
   /** Blob 随页面刷新丢失（内存产物不入库）：在手势内重选保存位置后整集重下 */
@@ -316,9 +319,9 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
       savedTargets.current.delete(entry.id);
       await updateEntry(entry.id, { status: 'waiting', finished: 0 });
       scheduleNext();
-      toast(`《${entry.title}》已重新加入下载队列`, 'success');
+      toast(tr("《{0}》已重新加入下载队列", entry.title), 'success');
     } catch (err) {
-      if (err instanceof Error && err.message.includes('取消')) toast('已取消', 'info');
+      if (err instanceof Error && err.message.includes('取消')) toast(tr('已取消'), 'info');
     }
   };
 
@@ -342,20 +345,20 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
     // 终态（已完成/失败）删的是记录而非终止任务；fs 直写的文件在用户选定的位置，不受影响
     toast(
       pending
-        ? `《${entry.title}》已删除记录，未确认保存的暂存内容同时丢弃`
+        ? tr("《{0}》已删除记录，未确认保存的暂存内容同时丢弃", entry.title)
         : entry.status === 'completed' || entry.status === 'error'
-          ? `《${entry.title}》已删除下载记录`
-          : `《${entry.title}》已取消下载`,
+          ? tr("《{0}》已删除下载记录", entry.title)
+          : tr("《{0}》已取消下载", entry.title),
       'info'
     );
   };
 
   const statusLabel: Record<DownloadTaskEntry['status'], string> = {
-    waiting: '排队中',
-    downloading: '下载中',
-    paused: '已暂停',
-    completed: '已完成',
-    error: '失败',
+    waiting: tr('排队中'),
+    downloading: tr('下载中'),
+    paused: tr('已暂停'),
+    completed: tr('已完成'),
+    error: tr('失败'),
   };
 
   /**
@@ -363,31 +366,23 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
    * 免得浏览器其实没保存、界面却报喜（issue #977）。
    */
   const entryLabel = (t: DownloadTaskEntry) =>
-    t.status === 'completed' && t.savedToDisk === false ? '已生成，待保存' : statusLabel[t.status];
+    t.status === 'completed' && t.savedToDisk === false ? tr('已生成，待保存') : statusLabel[t.status];
 
   return (
-    <Drawer open={isOpen} onClose={onClose} title="下载管理" width="max-w-lg">
+    <Drawer open={isOpen} onClose={onClose} title={tr("下载管理")} width="max-w-lg">
       <div className="space-y-3">
         <div className="card p-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-sm text-content">经服务器中转下载</p>
-            <p className="text-xs text-faint">
-              直连被跨域 / 防盗链 / 混合内容拦下时开启：整集流量（含分片与密钥）经服务器转发，
-              带宽由部署者承担。仅对之后开始的任务生效。
-            </p>
+            <p className="text-sm text-content">{tr("经服务器中转下载")}</p>
+            <p className="text-xs text-faint">{tr("直连被跨域 / 防盗链 / 混合内容拦下时开启：整集流量（含分片与密钥）经服务器转发， 带宽由部署者承担。仅对之后开始的任务生效。")}</p>
           </div>
-          <Switch checked={proxy} onChange={onToggleProxy} label="经服务器中转下载" />
+          <Switch checked={proxy} onChange={onToggleProxy} label={tr("经服务器中转下载")} />
         </div>
-        <p className="text-xs text-faint">
-          保存能力：{capability === 'fs-access' ? '磁盘直写（边下边存）' : '内存聚合（完成后浏览器下载）'}
-          {capability === 'memory' && '，浏览器不回报是否已保存'}
-          {chunkCache ? ' · 支持断点续传' : ' · 当前环境无断点缓存（需 HTTPS 访问）'} ·
-          同时进行 {Math.min(running.current.size, MAX_CONCURRENT_DOWNLOADS)}/{MAX_CONCURRENT_DOWNLOADS} 个任务
-        </p>
+        <p className="text-xs text-faint">{tr("保存能力：")}{capability === 'fs-access' ? tr('磁盘直写（边下边存）') : tr('内存聚合（完成后浏览器下载）')}
+          {capability === 'memory' && tr('，浏览器不回报是否已保存')}
+          {chunkCache ? tr(' · 支持断点续传') : tr(' · 当前环境无断点缓存（需 HTTPS 访问）')}{tr("· 同时进行")}{Math.min(running.current.size, MAX_CONCURRENT_DOWNLOADS)}/{MAX_CONCURRENT_DOWNLOADS}{tr("个任务")}</p>
         {tasks.length === 0 && (
-          <div className="py-10 text-center text-sm text-faint">
-            暂无下载任务。在播放页点击「下载本集」开始。
-          </div>
+          <div className="py-10 text-center text-sm text-faint">{tr("暂无下载任务。在播放页点击「下载本集」开始。")}</div>
         )}
         {tasks.map((t) => (
           <div key={t.id} className="card p-3 space-y-2">
@@ -396,7 +391,7 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
                 <p className="text-sm text-content truncate">{t.title}</p>
                 <p className="text-xs text-faint">
                   {t.format.toUpperCase()} · {entryLabel(t)}
-                  {t.status === 'downloading' && t.total > 0 ? ` · ${t.finished}/${t.total} 分片` : ''}
+                  {t.status === 'downloading' && t.total > 0 ? tr(" · {0}/{1} 分片", t.finished, t.total) : ''}
                 </p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -405,40 +400,32 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
                     type="button"
                     className="px-2 py-1 rounded bg-chip hover:bg-hover text-xs text-content transition-colors"
                     onClick={() => void onPauseResume(t)}
-                  >
-                    暂停
-                  </button>
+                  >{tr("暂停")}</button>
                 )}
                 {(t.status === 'paused' || t.status === 'waiting' || t.status === 'error') && (
                   <button
                     type="button"
                     className="px-2 py-1 rounded bg-chip hover:bg-hover text-xs text-content transition-colors"
                     onClick={() => void onPauseResume(t)}
-                  >
-                    继续
-                  </button>
+                  >{tr("继续")}</button>
                 )}
                 {t.status === 'completed' && t.savedToDisk === false && savedTargets.current.has(t.id) && (
                   <button
                     type="button"
                     className="px-2 py-1 rounded bg-chip hover:bg-hover text-xs text-content transition-colors"
                     onClick={() => onResave(t)}
-                  >
-                    保存到设备
-                  </button>
+                  >{tr("保存到设备")}</button>
                 )}
                 {t.status === 'completed' && t.savedToDisk === false && !savedTargets.current.has(t.id) && (
                   <button
                     type="button"
                     className="px-2 py-1 rounded bg-chip hover:bg-hover text-xs text-content transition-colors"
                     onClick={() => void onRedownload(t)}
-                  >
-                    重新下载
-                  </button>
+                  >{tr("重新下载")}</button>
                 )}
                 <button
                   type="button"
-                  aria-label="删除下载任务"
+                  aria-label={tr("删除下载任务")}
                   className="p-1.5 rounded bg-chip hover:bg-hover text-content transition-colors"
                   onClick={() => void onCancel(t)}
                 >
@@ -449,8 +436,8 @@ export function DownloadManager({ isOpen, onClose }: { isOpen: boolean; onClose:
             {t.status === 'completed' && t.savedToDisk === false && (
               <p className="text-xs text-faint">
                 {savedTargets.current.has(t.id)
-                  ? '内存聚合无法确认浏览器是否真的保存：请到浏览器下载列表核对，没保存成功就再点「保存到设备」。'
-                  : '暂存内容已随页面刷新丢失，需要整集重新下载。'}
+                  ? tr('内存聚合无法确认浏览器是否真的保存：请到浏览器下载列表核对，没保存成功就再点「保存到设备」。')
+                  : tr('暂存内容已随页面刷新丢失，需要整集重新下载。')}
               </p>
             )}
             {(t.status === 'downloading' || t.status === 'paused' || t.status === 'completed') && t.total > 0 && (

@@ -1,0 +1,133 @@
+export const defaultManifest = 'https://opensubtitles-v3.strem.io/manifest.json';
+export type SubtitleLanguage = 'zh' | 'ja' | 'en';
+export interface SubtitleCandidate { url: string; label: string; language: SubtitleLanguage }
+export interface SubtitleQuery {
+  title: string;
+  imdb?: string;
+  year?: string;
+  season?: number;
+  episode?: number;
+  series: boolean;
+}
+
+const languageCodes: Record<SubtitleLanguage, string[]> = {
+  zh: ['zh', 'zho', 'chi', 'chs', 'cht', 'zht', 'zhs', 'cmn'],
+  ja: ['ja', 'jpn'], en: ['en', 'eng'],
+};
+
+export function httpsUrl(raw: string): string {
+  const url = new URL(raw);
+  if (url.protocol !== 'https:' || url.username || url.password) throw new Error('invalid URL');
+  return url.href;
+}
+
+export function manifestUrl(raw: string): string {
+  const u = new URL(httpsUrl(raw.trim()));
+  if (!u.pathname.endsWith('/manifest.json') || u.search || u.hash) throw new Error('invalid manifest');
+  return u.href;
+}
+
+// Fetch user-configured sources in the viewer's browser, without cookies or referrers.
+export async function readRemote(url: string, signal: AbortSignal, maxBytes = 4 * 1024 * 1024) {
+  const response = await fetch(httpsUrl(url), {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+    credentials: 'omit', referrerPolicy: 'no-referrer',
+  });
+  if (!response.ok || !response.body) throw new Error('source unavailable');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '', size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) { await reader.cancel(); throw new Error('file too large'); }
+      text += decoder.decode(value, { stream: true });
+    }
+    return text + decoder.decode();
+  } finally { reader.releaseLock(); }
+}
+
+export function toWebVtt(raw: string): string {
+  const text = raw.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
+  const timing = /^(\d{1,3}:\d{2}:\d{2}|\d{2}:\d{2})[,.](\d{3})\s+-->\s+(\d{1,3}:\d{2}:\d{2}|\d{2}:\d{2})[,.](\d{3})([^\n]*)$/gm;
+  if (!timing.test(text)) throw new Error('invalid subtitle');
+  if (/^WEBVTT(?:[ \t\n]|$)/.test(text)) return text + '\n';
+  const cues = text.replace(timing, '$1.$2 --> $3.$4$5');
+  return 'WEBVTT\n\n' + cues + '\n';
+}
+
+const normalized = (s: string) => s.normalize('NFKC').trim().toLowerCase().replace(/[\s\p{P}]+/gu, '');
+
+async function resolveId(q: SubtitleQuery, signal: AbortSignal): Promise<string | undefined> {
+  if (q.imdb && /^tt\d{7,12}$/.test(q.imdb)) return q.imdb;
+  if (!q.title.trim()) return;
+  const type = q.series ? 'series' : 'movie';
+  const raw = await readRemote('https://v3-cinemeta.strem.io/catalog/' + type +
+    '/top/search=' + encodeURIComponent(q.title) + '.json', signal);
+  const data = JSON.parse(raw) as { metas?: { id: string; name: string; releaseInfo?: string }[] };
+  const hits = data.metas?.filter(hit => /^tt\d+$/.test(hit.id) &&
+    typeof hit.name === 'string' && normalized(hit.name) === normalized(q.title) &&
+    (!q.year || hit.releaseInfo?.startsWith(q.year)));
+  if (hits?.length === 1) return hits[0].id;
+  // Chinese and Japanese catalog titles may only exist under their local Wikipedia name.
+  const wiki = /[\u3040-\u30ff]/.test(q.title) ? 'ja' : /\p{Script=Han}/u.test(q.title) ? 'zh' : '';
+  if (!wiki) return;
+  const params = new URLSearchParams({ action: 'query', format: 'json', prop: 'pageprops',
+    titles: q.title, redirects: '1', origin: '*' });
+  const pages = JSON.parse(await readRemote('https://' + wiki + '.wikipedia.org/w/api.php?' + params, signal));
+  const page = Object.values(pages.query?.pages ?? {})[0] as { pageprops?: { wikibase_item?: string; disambiguation?: string } } | undefined;
+  const props = page?.pageprops;
+  if (!props || props.disambiguation !== undefined || !/^Q\d+$/.test(props.wikibase_item ?? '')) return;
+  const entity = JSON.parse(await readRemote('https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&origin=*&property=P345&entity=' + props.wikibase_item, signal));
+  const ids = (entity.claims?.P345 ?? []).map((c: { mainsnak?: { datavalue?: { value?: string } } }) => c.mainsnak?.datavalue?.value).filter((id: unknown) => typeof id === 'string' && /^tt\d+$/.test(id));
+  return ids.length === 1 ? ids[0] : undefined;
+}
+
+export async function lookupSubtitles(query: SubtitleQuery, language: SubtitleLanguage, manifests: string[], signal: AbortSignal) {
+  if (query.series && (!query.season || !query.episode)) return [];
+  const id = await resolveId(query, signal);
+  if (!id) return [];
+  const type = query.series ? 'series' : 'movie';
+  const key = query.series ? [id, query.season, query.episode].join(':') : id;
+  const results = await Promise.allSettled(manifests.map(async manifest => {
+    const endpoint = new URL('subtitles/' + type + '/' + key + '.json', manifestUrl(manifest));
+    const data = JSON.parse(await readRemote(endpoint.href, signal));
+    if (!Array.isArray(data.subtitles)) throw new Error('invalid catalog');
+    const candidates: SubtitleCandidate[] = [];
+    for (const item of data.subtitles) {
+      const lang = String(item?.lang ?? '').toLowerCase().split(/[-_]/)[0];
+      if (!languageCodes[language].includes(lang) || typeof item.url !== 'string') continue;
+      try {
+        candidates.push({ url: httpsUrl(item.url), language,
+          label: String(item.subtitleFileName || item.movieReleaseName || item.label || item.id || lang).slice(0, 200) + ' · ' + endpoint.host });
+      } catch { /* Skip unsupported subtitle URLs. */ }
+      if (candidates.length === 80) break;
+    }
+    return candidates;
+  }));
+  if (results.every(r => r.status === 'rejected')) throw new Error('sources unavailable');
+  const unique = new Map<string, SubtitleCandidate>();
+  for (const result of results) if (result.status === 'fulfilled') {
+    for (const candidate of result.value) if (!unique.has(candidate.url)) unique.set(candidate.url, candidate);
+  }
+  return [...unique.values()];
+}
+
+export function subtitleQuery(title: string, metadata: { imdb?: string; typeName?: string; year?: string } | undefined, label: string, count: number): SubtitleQuery {
+  const seasonMatch = title.match(/(?:第\s*([零〇一二三四五六七八九十\d]+)\s*季|(?:season\s*|\bS)(\d+)\b)/i);
+  const digits = '零一二三四五六七八九';
+  const token = seasonMatch?.[1]?.replace('〇', '零') || seasonMatch?.[2] || '1';
+  const season = /^\d+$/.test(token) ? Number(token) : token.includes('十')
+    ? (digits.indexOf(token.split('十')[0]) || 1) * 10 + digits.indexOf(token.split('十')[1])
+    : digits.indexOf(token);
+  const episode = /^(?:第\s*)?(\d+)\s*(?:集|話|话|回)?$/.exec(label)?.[1] ||
+    /(?:\bE(?:P)?|第)\s*(\d+)\s*(?:集|話|话|回|$)/i.exec(label)?.[1];
+  const series = count > 1 || Boolean(seasonMatch) || /剧|ドラマ|series/i.test(metadata?.typeName || '');
+  return {
+    title: title.replace(seasonMatch?.[0] || /$^/, '').trim(),
+    imdb: metadata?.imdb, year: metadata?.year?.match(/\d{4}/)?.[0], series,
+    season: series ? season : undefined, episode: episode ? Number(episode) : undefined,
+  };
+}

@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { Icon } from './icon';
@@ -70,6 +72,7 @@ export function Drawer({
    */
   mobileFull?: boolean;
 }) {
+  const { tr } = useLanguage();
   const [mounted, setMounted] = useState(open);
   const [entered, setEntered] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -259,7 +262,7 @@ export function Drawer({
           <button
             className="p-1.5 rounded-md text-muted hover:text-content hover:bg-hover transition-colors"
             onClick={onClose}
-            aria-label="关闭"
+            aria-label={tr("关闭")}
           >
             <Icon name="close" />
           </button>

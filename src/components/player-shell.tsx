@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { playerJapanese } from '@/lib/player-japanese';
+import { useLanguage } from '@/components/language';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Artplayer from 'artplayer';
 import Hls, { type HlsConfig } from 'hls.js';
 
@@ -83,6 +86,7 @@ interface PlayerShellProps {
   /** 更新中段起点；null 表示取消或已消费 */
   onPendingStart: (start: number | null) => void;
   /** 播放器创建/销毁时回调，供播放页读取精确播放位置 */
+  onVideo?: (video: HTMLVideoElement | null) => void;
   onPlayerApi?: (api: PlayerSkipApi | null) => void;
   /** 快捷键（Shift+I/O/S/E）记录片段时回调，由父级做校验与写入 */
   onRecordSegment?: (segment: SkipSegment) => void;
@@ -122,6 +126,7 @@ export function PlayerShell({
   miniProgressBar = true,
   pendingStart,
   onPendingStart,
+  onVideo,
   onPlayerApi,
   onRecordSegment,
   episodeKey,
@@ -138,6 +143,7 @@ export function PlayerShell({
   hasPrevEpisode,
   hasNextEpisode,
 }: PlayerShellProps) {
+  const { tr, language } = useLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const artRef = useRef<any>(null);
@@ -278,7 +284,7 @@ export function PlayerShell({
   const segmentKey = (s: ResolvedSegment) => `${s.type}:${s.start}`;
 
   /** 进度条区间可视化：在进度条轨道叠加半透明色带（颜色与面板图例共用 SEGMENT_COLORS） */
-  const renderSkipMarks = () => {
+  const renderSkipMarks = useCallback(() => {
     const art = artRef.current;
     const progress = art?.template.$progress;
     if (!progress) return;
@@ -289,13 +295,13 @@ export function PlayerShell({
     for (const seg of segments) {
       const el = document.createElement('div');
       el.dataset.skipSegment = '1';
-      el.title = `跳过${SEGMENT_LABELS[seg.type]}`;
+      el.title = tr("跳过{0}", tr(SEGMENT_LABELS[seg.type]));
       const left = (seg.start / duration) * 100;
       const width = Math.max(0.4, ((seg.end - seg.start) / duration) * 100);
       el.style.cssText = `position:absolute;left:${left}%;width:${width}%;top:0;bottom:0;background:${SEGMENT_COLORS[seg.type]};pointer-events:none;`;
       progress.appendChild(el);
     }
-  };
+  }, [tr]);
 
   /**
    * 跳到片段末尾并续跑预取；同步 lastSampleRef，避免下一拍被误判为「连续越过片尾」。
@@ -335,7 +341,7 @@ export function PlayerShell({
     suppressedAutoRef.current.add(segmentKey(last.segment));
     skipTo(last.from);
     setUndoSkip(null);
-    showHint('已撤回跳过');
+    showHint(tr('已撤回跳过'));
   };
 
   /**
@@ -353,7 +359,7 @@ export function PlayerShell({
     } catch {
       /* 忽略 */
     }
-    showHint('已跳过片尾');
+    showHint(tr('已跳过片尾'));
     propsRef.current.onEnded?.();
   };
 
@@ -385,7 +391,7 @@ export function PlayerShell({
         if (saved > 10 && Number.isFinite(currentDuration) && saved < currentDuration - 2) {
           if (artRef.current) artRef.current.currentTime = saved;
           prefetchAnchor = saved;
-          showHint(`已从 ${formatTime(saved)} 继续播放`);
+          showHint(tr("已从 {0} 继续播放", formatTime(saved)));
         }
         restoredRef.current = true;
         restoreCleanupRef.current?.();
@@ -473,16 +479,16 @@ export function PlayerShell({
             !mediaUrl.startsWith('/api/proxy') &&
             (decision.attempt >= 2 || data.details === 'manifestLoadError')
           ) {
-            showHint('直连失败，改用代理重试...');
+            showHint(tr('直连失败，改用代理重试...'));
             setupHls(video, `/api/proxy?url=${encodeURIComponent(mediaUrl)}`, false);
             return;
           }
-          showHint(`${decision.reason}（第 ${decision.attempt} 次）...`);
+          showHint(tr("{0}（第 {1} 次）...", decision.reason, decision.attempt));
           recovery.schedule(decision.delayMs, () => hls.startLoad());
           break;
         }
         case 'recover-media': {
-          showHint(`${decision.reason}（第 ${decision.attempt} 次）...`);
+          showHint(tr("{0}（第 {1} 次）...", decision.reason, decision.attempt));
           if (decision.swapAudio) hls.swapAudioCodec?.();
           hls.recoverMediaError();
           break;
@@ -495,7 +501,7 @@ export function PlayerShell({
             showHint(message);
             propsRef.current.onRequestSwitchSource?.(decision.reason);
           } else {
-            setError(`视频加载失败，${message}，请尝试其他视频源`);
+            setError(tr("视频加载失败，{0}，请尝试其他视频源", message));
           }
           break;
         }
@@ -581,7 +587,8 @@ export function PlayerShell({
       airplay: true,
       hotkey: false,
       theme: '#2563eb',
-      lang: navigator.language.toLowerCase().startsWith('zh') ? 'zh-cn' : 'en',
+      lang: language === 'zh' ? 'zh-cn' : language,
+      i18n: playerJapanese,
       moreVideoAttr: { crossOrigin: 'anonymous', playsInline: true },
       // 上/下集放在播放键右侧：换集是看剧最高频的动作，不该让用户滚回页面下方找按钮
       controls: [
@@ -590,7 +597,7 @@ export function PlayerShell({
           index: 11,
           position: 'left',
           html: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24"><path fill="currentColor" d="M6 6h2v12H6V6zm3.5 6l8.5 6V6l-8.5 6z"/></svg>',
-          tooltip: '上一集 (Alt+←)',
+          tooltip: tr('上一集 (Alt+←)'),
           click: () => {
             if (propsRef.current.hasPrevEpisode) propsRef.current.onPrevEpisode?.();
           },
@@ -600,7 +607,7 @@ export function PlayerShell({
           index: 12,
           position: 'left',
           html: '<svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24"><path fill="currentColor" d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>',
-          tooltip: '下一集 (Alt+→)',
+          tooltip: tr('下一集 (Alt+→)'),
           click: () => {
             if (propsRef.current.hasNextEpisode) propsRef.current.onNextEpisode?.();
           },
@@ -613,6 +620,7 @@ export function PlayerShell({
       },
     });
     artRef.current = art;
+    onVideo?.(art.video);
 
     // 音量放大：起播后（src 已就绪）才挂 Web Audio 增益图，避免空 src / CORS 误判。
     // 默认关闭（设置项 volumeBoost）：不接入时完全不碰音频链路。
@@ -728,11 +736,11 @@ export function PlayerShell({
       // 而不是直接钉死错误遮罩——重建后视频轨重新 append，黑屏有声即可解除
       if (!playbackStartedRef.current && !videoErrorRetryUsedRef.current) {
         videoErrorRetryUsedRef.current = true;
-        showHint('播放异常，正在重试...');
+        showHint(tr('播放异常，正在重试...'));
         setupHls(art.video, currentMediaUrlRef.current, true);
         return;
       }
-      setError('视频播放失败，请尝试其他视频源');
+      setError(tr('视频播放失败，请尝试其他视频源'));
     });
     art.on('video:timeupdate', () => {
       const now = Date.now();
@@ -787,7 +795,7 @@ export function PlayerShell({
         if (skipTo(active.end)) {
           handledSegmentsRef.current.add(segmentKey(active));
           rememberSkip(current, active);
-          showHint(active.type === 'opening' ? '已跳过片头' : '已跳过中段');
+          showHint(active.type === 'opening' ? tr('已跳过片头') : tr('已跳过中段'));
         }
       }
 
@@ -835,26 +843,26 @@ export function PlayerShell({
     const shortcuts = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       // 输入框或按钮获得焦点时不劫持按键：否则空格会吞掉按钮的默认激活
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.closest('button')) return;
+      if (target.closest('input, textarea, select, button, summary, [contenteditable=true]')) return;
       const current = artRef.current;
       if (!current) return;
       if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); return; } // 由父层处理集数切换
       if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); return; }
       switch (e.key) {
         case 'ArrowLeft':
-          if (current.currentTime > 5) { current.currentTime -= 5; showHint('快退 5s'); e.preventDefault(); }
+          if (current.currentTime > 5) { current.currentTime -= 5; showHint(tr('快退 5s')); e.preventDefault(); }
           break;
         case 'ArrowRight':
-          if (current.duration - current.currentTime > 5) { current.currentTime += 5; showHint('快进 5s'); e.preventDefault(); }
+          if (current.duration - current.currentTime > 5) { current.currentTime += 5; showHint(tr('快进 5s')); e.preventDefault(); }
           break;
         case 'ArrowUp':
-          if (current.volume < 1) { current.volume = Math.min(1, current.volume + 0.1); showHint(`音量 ${Math.round(current.volume * 100)}%`); e.preventDefault(); }
+          if (current.volume < 1) { current.volume = Math.min(1, current.volume + 0.1); showHint(tr("音量 {0}%", Math.round(current.volume * 100))); e.preventDefault(); }
           break;
         case 'ArrowDown':
-          if (current.volume > 0) { current.volume = Math.max(0, current.volume - 0.1); showHint(`音量 ${Math.round(current.volume * 100)}%`); e.preventDefault(); }
+          if (current.volume > 0) { current.volume = Math.max(0, current.volume - 0.1); showHint(tr("音量 {0}%", Math.round(current.volume * 100))); e.preventDefault(); }
           break;
         case ' ':
-          current.toggle(); showHint('播放/暂停'); e.preventDefault();
+          current.toggle(); showHint(tr('播放/暂停')); e.preventDefault();
           break;
         case 'f': case 'F':
           current.fullscreen = !current.fullscreen; e.preventDefault();
@@ -882,14 +890,14 @@ export function PlayerShell({
         case 's': case 'S':
           if (!e.shiftKey) break;
           propsRef.current.onPendingStart(round1(current.currentTime));
-          showHint('片段起点已记录，播放到终点后按 Shift+E');
+          showHint(tr('片段起点已记录，播放到终点后按 Shift+E'));
           e.preventDefault();
           break;
         case 'e': case 'E': {
           if (!e.shiftKey) break;
           const start = propsRef.current.pendingStart;
           if (start === null) {
-            showHint('请先按 Shift+S 记录片段起点');
+            showHint(tr('请先按 Shift+S 记录片段起点'));
           } else {
             const end = round1(current.currentTime);
             propsRef.current.onPendingStart(null);
@@ -944,7 +952,7 @@ export function PlayerShell({
         if (art.video?.paused) return;
         art.video.playbackRate = 3.0;
         isLongPress = true;
-        showHint('3 倍速');
+        showHint(tr('3 倍速'));
       }, 500);
     };
     const onTouchEnd = () => {
@@ -952,7 +960,7 @@ export function PlayerShell({
       if (isLongPress) {
         art.video.playbackRate = originalRate;
         isLongPress = false;
-        showHint(`${originalRate} 倍速`);
+        showHint(tr("{0} 倍速", originalRate));
       }
     };
     const onTouchMove = (e: TouchEvent) => {
@@ -1007,6 +1015,7 @@ export function PlayerShell({
       getVideoPrefetcher().stop();
       // 播放页可能仍持有读取接口：销毁前显式置空，避免「记录当前」读到已销毁实例
       propsRef.current.onPlayerApi?.(null);
+      onVideo?.(null);
       art.destroy();
       artRef.current = null;
     };
@@ -1071,7 +1080,7 @@ export function PlayerShell({
       active && !handledSegmentsRef.current.has(segmentKey(active)) ? active : null;
     updateSkipPrompt(prompt);
     renderSkipMarks();
-  }, [skipMark]);
+  }, [skipMark, renderSkipMarks]);
 
   // —— 换集：仅切换 HLS 源，不重建播放器（保留网页全屏等状态） ——
   const firstUrlRef = useRef(true);
@@ -1126,46 +1135,40 @@ export function PlayerShell({
               handledSegmentsRef.current.add(segmentKey(skipPrompt));
               rememberSkip(from, skipPrompt);
               updateSkipPrompt(null);
-              showHint(skipPrompt.type === 'opening' ? '已跳过片头' : '已跳过中段');
+              showHint(skipPrompt.type === 'opening' ? tr('已跳过片头') : tr('已跳过中段'));
             }
           }}
         >
           {skipPrompt.type === 'ending'
-            ? '跳过片尾'
+            ? tr('跳过片尾')
             : skipPrompt.type === 'opening'
-              ? '跳过片头'
-              : '跳过中段'}
+              ? tr('跳过片头')
+              : tr('跳过中段')}
         </button>
       )}
       {error && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/80">
           <p className="text-danger text-sm">{error}</p>
-          <button className="btn-ghost text-xs" onClick={() => location.reload()}>
-            重新加载
-          </button>
+          <button className="btn-ghost text-xs" onClick={() => location.reload()}>{tr("重新加载")}</button>
         </div>
       )}
       {(hint || undoSkip) && (
         <div className="absolute top-4 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 rounded-full bg-black/70 px-3 py-1.5 text-sm text-white animate-fade-in">
           {/* 撤销窗口比普通提示长：hint 已淡出时仍要让用户知道刚才跳过了什么 */}
           <span className="pointer-events-none">
-            {hint || (undoSkip ? `已跳过${SEGMENT_LABELS[undoSkip.segment.type]}` : '')}
+            {hint || (undoSkip ? tr("已跳过{0}", tr(SEGMENT_LABELS[undoSkip.segment.type])) : '')}
           </span>
           {undoSkip && (
             <button
               type="button"
               className="pointer-events-auto shrink-0 rounded-full bg-white/20 px-2 py-0.5 text-xs font-medium transition-colors hover:bg-white/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               onClick={undoLastSkip}
-            >
-              撤销
-            </button>
+            >{tr("撤销")}</button>
           )}
         </div>
       )}
       {autoplayNext && !error && (
-        <div className="absolute bottom-16 right-3 text-[10px] text-muted bg-black/50 px-2 py-0.5 rounded pointer-events-none">
-          自动连播已开启
-        </div>
+        <div className="absolute bottom-16 right-3 text-[10px] text-muted bg-black/50 px-2 py-0.5 rounded pointer-events-none">{tr("自动连播已开启")}</div>
       )}
     </div>
   );

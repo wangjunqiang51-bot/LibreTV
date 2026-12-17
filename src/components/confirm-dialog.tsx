@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { useEffect, useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -29,6 +31,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const { tr } = useLanguage();
   const confirmRef = useRef<HTMLButtonElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
 
@@ -73,7 +76,7 @@ export function ConfirmDialog({
         {message && <div className="text-sm text-muted leading-relaxed">{message}</div>}
         <div className="flex gap-2 justify-end mt-5">
           <button ref={cancelRef} className="btn-ghost text-sm" onClick={onCancel}>
-            {cancelLabel}
+            {tr(cancelLabel)}
           </button>
           <button
             ref={confirmRef}
@@ -83,7 +86,7 @@ export function ConfirmDialog({
             )}
             onClick={onConfirm}
           >
-            {confirmLabel}
+            {tr(confirmLabel)}
           </button>
         </div>
       </div>

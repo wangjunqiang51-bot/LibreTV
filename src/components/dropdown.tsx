@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { cn } from '@/lib/utils';
 import { Icon } from './icon';
@@ -30,6 +32,7 @@ export function Dropdown({
   ariaLabel: string;
   className?: string;
 }) {
+  const { tr } = useLanguage();
   const [open, setOpen] = useState(false);
   /** 键盘 / 悬停高亮项下标；-1 表示无高亮 */
   const [active, setActive] = useState(-1);
@@ -106,7 +109,7 @@ export function Dropdown({
           open && 'border-accent'
         )}
       >
-        <span className="truncate">{selected?.label ?? value}</span>
+        <span className="truncate">{tr(selected?.label ?? value)}</span>
         <Icon
           name="chevronDown"
           className={cn(
@@ -148,10 +151,10 @@ export function Dropdown({
                         isSelected ? 'text-accent font-medium' : 'text-content'
                       )}
                     >
-                      {o.label}
+                      {tr(o.label)}
                     </span>
                     {o.hint && (
-                      <span className="block truncate whitespace-nowrap text-[11px] text-faint">{o.hint}</span>
+                      <span className="block truncate whitespace-nowrap text-[11px] text-faint">{tr(o.hint)}</span>
                     )}
                   </span>
                   {isSelected && <Icon name="check" className="ml-auto w-3.5 h-3.5 shrink-0 text-accent" />}

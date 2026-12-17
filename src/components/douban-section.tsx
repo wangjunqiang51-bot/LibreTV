@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/client-api';
@@ -34,6 +36,7 @@ export function RecommendSection({ onPick }: { onPick: (title: string) => void }
  * 空页/完全重复页停止；下一页失败时保留现有卡片，用户可以重试。
  */
 function DoubanView({ onPick }: { onPick: (title: string) => void }) {
+  const { tr } = useLanguage();
   const rawCategories = useAppStore((s) => s.doubanCategories);
   // 编辑中的空名称/空标签条目不会进入首页；填完即自动生效
   const categories = useMemo(() => normalizeDoubanCategories(rawCategories), [rawCategories]);
@@ -94,17 +97,13 @@ function DoubanView({ onPick }: { onPick: (title: string) => void }) {
   };
 
   return (
-    <section aria-label="影视推荐">
+    <section aria-label={tr("影视推荐")}>
       {!custom && (
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <div className="flex bg-chip rounded-lg p-0.5">
-              <TypeButton active={type === 'movie'} onClick={() => switchType('movie')}>
-                电影
-              </TypeButton>
-              <TypeButton active={type === 'tv'} onClick={() => switchType('tv')}>
-                剧集
-              </TypeButton>
+              <TypeButton active={type === 'movie'} onClick={() => switchType('movie')}>{tr("电影")}</TypeButton>
+              <TypeButton active={type === 'tv'} onClick={() => switchType('tv')}>{tr("剧集")}</TypeButton>
             </div>
           </div>
         </div>
@@ -136,7 +135,7 @@ function DoubanView({ onPick }: { onPick: (title: string) => void }) {
               )}
               onClick={() => setTag(t)}
             >
-              {t}
+              {tr(t)}
             </button>
           ))}
         </div>
@@ -144,13 +143,13 @@ function DoubanView({ onPick }: { onPick: (title: string) => void }) {
 
       {query.isError && items.length === 0 ? (
         <div className="text-center text-sm text-faint py-8">
-          <p>推荐内容加载失败</p>
-          <button className="btn-ghost btn-sm mt-2" onClick={() => void query.refetch()}>重试</button>
+          <p>{tr("推荐内容加载失败")}</p>
+          <button className="btn-ghost btn-sm mt-2" onClick={() => void query.refetch()}>{tr("重试")}</button>
         </div>
       ) : query.isLoading ? (
         <GridSkeleton />
       ) : items.length === 0 ? (
-        <p className="text-center text-sm text-faint py-8">该分类暂无推荐内容</p>
+        <p className="text-center text-sm text-faint py-8">{tr("该分类暂无推荐内容")}</p>
       ) : (
         <div data-recommendation-grid className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5">
           {items.map((item) => (
@@ -161,16 +160,16 @@ function DoubanView({ onPick }: { onPick: (title: string) => void }) {
       {items.length > 0 && (
         <div ref={loadMoreRef} data-recommendation-more className="text-center text-sm text-muted py-6">
           {query.isFetchingNextPage ? (
-            <p role="status">正在加载更多推荐...</p>
+            <p role="status">{tr("正在加载更多推荐...")}</p>
           ) : query.isFetchNextPageError ? (
             <div role="status">
-              <p>加载更多失败，已加载内容仍可浏览</p>
-              <button className="btn-ghost btn-sm mt-2" onClick={() => void query.fetchNextPage({ cancelRefetch: false })}>重试加载更多</button>
+              <p>{tr("加载更多失败，已加载内容仍可浏览")}</p>
+              <button className="btn-ghost btn-sm mt-2" onClick={() => void query.fetchNextPage({ cancelRefetch: false })}>{tr("重试加载更多")}</button>
             </div>
           ) : query.hasNextPage ? (
-            <button className="btn-ghost btn-sm" onClick={() => void query.fetchNextPage({ cancelRefetch: false })}>加载更多</button>
+            <button className="btn-ghost btn-sm" onClick={() => void query.fetchNextPage({ cancelRefetch: false })}>{tr("加载更多")}</button>
           ) : (
-            <p role="status">已显示全部 {items.length} 部推荐</p>
+            <p role="status">{tr("已显示全部")}{items.length}{tr("部推荐")}</p>
           )}
         </div>
       )}
@@ -180,6 +179,7 @@ function DoubanView({ onPick }: { onPick: (title: string) => void }) {
 
 /** Bangumi 每日放送：星期筛选，一次拉全量无分页 */
 function BangumiView({ onPick }: { onPick: (title: string) => void }) {
+  const { tr } = useLanguage();
   const [weekday, setWeekday] = useState<number | 'all'>('all');
 
   const query = useQuery({
@@ -195,20 +195,18 @@ function BangumiView({ onPick }: { onPick: (title: string) => void }) {
   }
 
   return (
-    <section aria-label="新番放送推荐">
+    <section aria-label={tr("新番放送推荐")}>
       <div className="flex flex-wrap gap-1.5 mb-4">
-        <ChipButton active={weekday === 'all'} onClick={() => setWeekday('all')}>
-          全部
-        </ChipButton>
+        <ChipButton active={weekday === 'all'} onClick={() => setWeekday('all')}>{tr("全部")}</ChipButton>
         {WEEKDAYS.map((name, i) => (
           <ChipButton key={name} active={weekday === i + 1} onClick={() => setWeekday(i + 1)}>
-            {name}
+            {tr(name)}
           </ChipButton>
         ))}
       </div>
 
       {query.isError ? (
-        <p className="text-center text-sm text-faint py-8">推荐内容加载失败，可稍后重试或在设置中关闭</p>
+        <p className="text-center text-sm text-faint py-8">{tr("推荐内容加载失败，可稍后重试或在设置中关闭")}</p>
       ) : query.isLoading ? (
         <GridSkeleton />
       ) : (
@@ -233,6 +231,7 @@ const HOT_LISTS = [
 
 /** 影视热榜（60s API）：豆瓣五个周榜 + 百度热播剧，chips 切换 */
 function HotListView({ onPick }: { onPick: (title: string) => void }) {
+  const { tr } = useLanguage();
   const [listId, setListId] = useState(HOT_LISTS[0].id);
 
   const query = useQuery({
@@ -243,17 +242,17 @@ function HotListView({ onPick }: { onPick: (title: string) => void }) {
   const items = query.data?.items ?? [];
 
   return (
-    <section aria-label="影视榜单推荐">
+    <section aria-label={tr("影视榜单推荐")}>
       <div className="flex flex-wrap gap-1.5 mb-4">
         {HOT_LISTS.map((l) => (
           <ChipButton key={l.id} active={listId === l.id} onClick={() => setListId(l.id)}>
-            {l.label}
+            {tr(l.label)}
           </ChipButton>
         ))}
       </div>
 
       {query.isError ? (
-        <p className="text-center text-sm text-faint py-8">推荐内容加载失败，可稍后重试或在设置中关闭</p>
+        <p className="text-center text-sm text-faint py-8">{tr("推荐内容加载失败，可稍后重试或在设置中关闭")}</p>
       ) : query.isLoading ? (
         <GridSkeleton />
       ) : (

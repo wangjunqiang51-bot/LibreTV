@@ -1,5 +1,9 @@
 'use client';
 
+import { SubtitlePanel } from '@/components/subtitle-panel';
+import { subtitleQuery } from '@/lib/subtitles';
+import { LanguageSelect, useLanguage } from '@/components/language';
+
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -56,6 +60,8 @@ export default function WatchPage() {
 }
 
 function WatchContent() {
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const { tr, language } = useLanguage();
   const searchParams = useSearchParams();
   const router = useRouter();
   const store = useAppStore();
@@ -229,26 +235,26 @@ function WatchContent() {
       }
       useAppStore.getState().setSkipMark(markKey, [...existing, segment]);
       const label =
-        segment.type === 'opening' ? '片头结束' : segment.type === 'ending' ? '片尾开始' : '中段片段';
+        segment.type === 'opening' ? tr('片头结束') : segment.type === 'ending' ? tr('片尾开始') : tr('中段片段');
       const tail = endingTailSeconds(segment);
       // 中段命中时的表现取决于全局「自动跳过片段」，记完就说清楚，避免"标了却没反应"
       const hint =
         segment.type === 'middle'
           ? useAppStore.getState().autoSkipSegments
-            ? '，命中时将自动跳过'
-            : '，命中时显示跳过按钮'
+            ? tr('，命中时将自动跳过')
+            : tr('，命中时显示跳过按钮')
           : segment.type === 'ending' && tail !== null
-            ? `，最后 ${formatTime(tail)} 会被跳过（各集按本集时长倒算起点）`
+            ? tr("，最后 {0} 会被跳过（各集按本集时长倒算起点）", formatTime(tail))
             : '';
-      toast(`已记录${label}${hint}`, 'success');
+      toast(tr("已记录{0}{1}", label, hint), 'success');
     },
-    [markKey, toast]
+    [markKey, toast, tr]
   );
 
   // Alt+←/→ 集数切换快捷键
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (!e.altKey) return;
+      if (!e.altKey || (e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable=true]'))) return;
       if (e.key === 'ArrowLeft' && currentIndex > 0) {
         e.preventDefault();
         goEpisode(currentIndex - 1);
@@ -266,7 +272,7 @@ function WatchContent() {
   if (!verified) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p className="text-faint text-sm">等待访问验证...</p>
+        <p className="text-faint text-sm">{tr("等待访问验证...")}</p>
       </div>
     );
   }
@@ -275,11 +281,9 @@ function WatchContent() {
     return (
       <div className="min-h-screen flex items-center justify-center px-4">
         <div className="text-center max-w-md">
-          <h1 className="text-content font-medium mb-2">点播源不存在</h1>
-          <p className="text-sm text-muted mb-4">
-            该视频来自点播源「{sourceKey}」，但它可能已被删除。请在设置中重新添加后重试。
-          </p>
-          <Link href="/" className="btn-primary">返回首页</Link>
+          <h1 className="text-content font-medium mb-2">{tr("点播源不存在")}</h1>
+          <p className="text-sm text-muted mb-4">{tr("该视频来自点播源「")}{sourceKey}{tr("」，但它可能已被删除。请在设置中重新添加后重试。")}</p>
+          <Link href="/" className="btn-primary">{tr("返回首页")}</Link>
         </div>
       </div>
     );
@@ -290,12 +294,13 @@ function WatchContent() {
       <header className="sticky top-0 z-40 bg-surface/90 backdrop-blur border-b border-line">
         <div className="max-w-7xl mx-auto px-3 sm:px-4 h-14 flex items-center gap-1.5 sm:gap-3">
           <BackButton />
+          <LanguageSelect />
           <HomeButton />
           <div className="min-w-0">
-            <h1 className="text-sm font-medium text-content truncate">{videoTitle}</h1>
+            <h1 className="text-sm font-medium text-content truncate">{videoTitle === '未知视频' ? tr(videoTitle) : videoTitle}</h1>
             <p className="text-xs text-faint">
-              {source.name}
-              {episodes.length > 0 && ` · 第 ${currentIndex + 1}/${episodes.length} 集`}
+              {source.name === '自定义源' ? tr('自定义源') : source.name}
+              {episodes.length > 0 && tr(" · 第 {0}/{1} 集", currentIndex + 1, episodes.length)}
             </p>
           </div>
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -306,7 +311,7 @@ function WatchContent() {
                 enqueueDownload({
                   url: currentUrl,
                   // 多集才带集数后缀；单集影片（含电影）文件名就是纯标题
-                  title: `${videoTitle}${episodes.length > 1 ? ` 第${currentIndex + 1}集` : ''}`,
+                  title: `${videoTitle}${episodes.length > 1 ? tr(" 第{0}集", currentIndex + 1) : ''}`,
                   format: 'MP4',
                 });
                 // 「已加入下载队列」由 DownloadManager 在真正入队后提示：
@@ -315,12 +320,10 @@ function WatchContent() {
             >
               {/* 手机上顶栏放不下完整按钮：只留图标，aria-label 保证可访问性 */}
               <Icon name="download" className="w-4 h-4 sm:hidden" />
-              <span className="hidden sm:inline">下载本集</span>
-              <span className="sr-only sm:hidden">下载本集</span>
+              <span className="hidden sm:inline">{tr("下载本集")}</span>
+              <span className="sr-only sm:hidden">{tr("下载本集")}</span>
             </button>
-            <button className="btn-ghost btn-sm" onClick={() => setSwitchOpen(true)}>
-              切换资源
-            </button>
+            <button className="btn-ghost btn-sm" onClick={() => setSwitchOpen(true)}>{tr("切换资源")}</button>
           </div>
         </div>
       </header>
@@ -331,6 +334,8 @@ function WatchContent() {
             <div ref={playerFrameRef} className="aspect-video bg-black rounded-lg overflow-hidden">
               {currentUrl ? (
                 <PlayerShell
+                  key={language}
+                  onVideo={setVideo}
                   url={currentUrl}
                   title={videoTitle}
                   adFilter={store.adFilter}
@@ -368,29 +373,31 @@ function WatchContent() {
                     <Spinner size="lg" />
                   ) : (
                     <p className="text-faint text-sm">
-                      {detailQuery.isError ? '视频加载失败，请尝试其他资源' : '无可用播放地址'}
+                      {detailQuery.isError ? tr('视频加载失败，请尝试其他资源') : tr('无可用播放地址')}
                     </p>
                   )}
                 </div>
               )}
             </div>
 
+            {video && currentUrl && <SubtitlePanel
+              key={JSON.stringify([sourceKey, vodId, currentIndex, currentUrl])}
+              video={video}
+              query={subtitleQuery(titleParam || detailQuery.data?.videoInfo?.title || '', detailQuery.data?.videoInfo,
+                detailQuery.data?.episodeLabels?.[currentIndex] || '', episodes.length)}
+            />}
             {/* 操作栏 */}
             <div className="flex flex-wrap items-center gap-2 mt-3">
               <button
                 className="btn-ghost btn-sm"
                 disabled={currentIndex <= 0}
                 onClick={() => goEpisode(currentIndex - 1)}
-              >
-                上一集
-              </button>
+              >{tr("上一集")}</button>
               <button
                 className="btn-ghost btn-sm"
                 disabled={episodes.length === 0 || currentIndex >= episodes.length - 1}
                 onClick={() => goEpisode(currentIndex + 1)}
-              >
-                下一集
-              </button>
+              >{tr("下一集")}</button>
               <button
                 className={cn('btn-ghost btn-sm', skipPanelOpen && 'bg-chip text-content')}
                 aria-expanded={skipPanelOpen}
@@ -398,13 +405,12 @@ function WatchContent() {
                 onClick={() => setSkipPanelOpen((v) => !v)}
                 title={
                   markedCount > 0
-                    ? `本剧已标记 ${markedCount} 段${skipMark?.enabled === false ? '（本剧跳过已关闭）' : ''}`
-                    : '标记片头 / 中段 / 片尾，供本剧各集自动跳过'
+                    ? tr("本剧已标记 {0} 段{1}", markedCount, skipMark?.enabled === false ? tr('（本剧跳过已关闭）') : '')
+                    : tr('标记片头 / 中段 / 片尾，供本剧各集自动跳过')
                 }
-              >
-                跳过标记{markedCount > 0 ? ` (${markedCount})` : ''}
+              >{tr("跳过标记")}{markedCount > 0 ? ` (${markedCount})` : ''}
                 {markedCount > 0 && skipMark?.enabled === false && (
-                  <span className="ml-1 inline-block size-1.5 rounded-full bg-faint" aria-label="本剧跳过已关闭" />
+                  <span className="ml-1 inline-block size-1.5 rounded-full bg-faint" aria-label={tr("本剧跳过已关闭")} />
                 )}
               </button>
               <label className="flex items-center gap-1.5 text-xs text-muted ml-auto cursor-pointer">
@@ -413,9 +419,7 @@ function WatchContent() {
                   className="h-3.5 w-3.5 accent-[#2563eb]"
                   checked={store.autoplayNext}
                   onChange={(e) => store.updateSettings({ autoplayNext: e.target.checked })}
-                />
-                自动连播
-              </label>
+                />{tr("自动连播")}</label>
             </div>
 
             <SkipMarkPanel
@@ -442,22 +446,21 @@ function WatchContent() {
           {/* 剧集侧栏 */}
           <aside className="bg-surface-raised rounded-lg p-3 h-fit">
             <div className="flex items-center justify-between gap-2 mb-2.5">
-              <h2 className="text-sm font-semibold text-content">
-                剧集列表{episodes.length > 0 && `（${episodes.length}）`}
+              <h2 className="text-sm font-semibold text-content">{tr("剧集列表")}{episodes.length > 0 && `（${episodes.length}）`}
               </h2>
               {/* 排列开关紧贴它所作用的列表：放在这里才看得出它管的是这一栏的顺序 */}
               {episodes.length > 1 && (
                 <button
                   className="btn-ghost btn-sm shrink-0"
                   onClick={() => setReversed((v) => !v)}
-                  aria-label={reversed ? '切换为正序排列' : '切换为倒序排列'}
-                  title="调整剧集列表的排列顺序"
+                  aria-label={reversed ? tr('切换为正序排列') : tr('切换为倒序排列')}
+                  title={tr("调整剧集列表的排列顺序")}
                 >
                   <Icon
                     name="arrowDown"
                     className={cn('w-3.5 h-3.5 transition-transform', reversed && 'rotate-180')}
                   />
-                  {reversed ? '正序排列' : '倒序排列'}
+                  {reversed ? tr('正序排列') : tr('倒序排列')}
                 </button>
               )}
             </div>
@@ -465,7 +468,7 @@ function WatchContent() {
               detailQuery.isLoading ? (
                 <LoadingState />
               ) : (
-                <EmptyState variant="plain" title={detailQuery.isError ? '获取剧集失败' : '暂无剧集信息'} />
+                <EmptyState variant="plain" title={detailQuery.isError ? tr('获取剧集失败') : tr('暂无剧集信息')} />
               )
             ) : (
               <div className="grid grid-cols-6 sm:grid-cols-8 lg:grid-cols-4 gap-1.5 max-h-[65vh] overflow-y-auto scrollbar-thin pr-1">
@@ -479,9 +482,7 @@ function WatchContent() {
                 ))}
               </div>
             )}
-            <p className="hidden md:block text-[10px] text-faint mt-3 leading-relaxed">
-              快捷键：空格 播放/暂停 · ←/→ 快退/快进 5s · ↑/↓ 音量 · F 全屏 · Alt+←/→ 切换集数
-            </p>
+            <p className="hidden md:block text-[10px] text-faint mt-3 leading-relaxed">{tr("快捷键：空格 播放/暂停 · ←/→ 快退/快进 5s · ↑/↓ 音量 · F 全屏 · Alt+←/→ 切换集数")}</p>
           </aside>
         </div>
       </main>
@@ -519,6 +520,7 @@ function EpisodeButton({ index, active, onClick }: { index: number; active: bool
 }
 
 function BackButton() {
+  const { tr } = useLanguage();
   const router = useRouter();
   return (
     <button
@@ -527,7 +529,7 @@ function BackButton() {
         if (window.history.length > 1) router.back();
         else router.push('/');
       }}
-      aria-label="返回"
+      aria-label={tr("返回")}
     >
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
@@ -538,12 +540,13 @@ function BackButton() {
 
 /** 首页按钮：直达首页，避免从外链进入时逐级 back */
 function HomeButton() {
+  const { tr } = useLanguage();
   return (
     <Link
       href="/"
       className="p-2 rounded-md text-muted hover:text-content hover:bg-hover transition-colors"
-      aria-label="回首页"
-      title="回首页"
+      aria-label={tr("回首页")}
+      title={tr("回首页")}
     >
       <Icon name="home" className="w-5 h-5" />
     </Link>

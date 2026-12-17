@@ -90,9 +90,16 @@ export function parseDetail(
   if (episodes.length === 0) {
     episodes = extractM3u8FromText(String(vod.vod_content ?? ''));
   }
+  const labels = new Map<string, string>();
+  for (const entry of String(vod.vod_play_url ?? '').split(/\$\$\$|#/)) {
+    const [label, url] = entry.split('$');
+    if (url && label) labels.set(url, label.trim());
+  }
   return {
     episodes,
+    episodeLabels: episodes.map(url => labels.get(url) || ''),
     videoInfo: {
+      imdb: str(vod.vod_imdb_id) || str(vod.vod_imdb),
       title: str(vod.vod_name),
       cover: str(vod.vod_pic),
       desc: str(vod.vod_content),

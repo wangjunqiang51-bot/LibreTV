@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -39,6 +41,7 @@ export default function LivePage() {
 }
 
 function LiveContent() {
+  const { tr, language } = useLanguage();
   const searchParams = useSearchParams();
   const router = useRouter();
   // 精确订阅所需字段：任何其他 store 变化（如测活写回）不应触发本组件重渲染
@@ -108,12 +111,12 @@ function LiveContent() {
     return {
       id: searchParams.get('tvgId') || currentUrl,
       url: currentUrl,
-      name: searchParams.get('name') || '未知频道',
+      name: searchParams.get('name') || tr('未知频道'),
       group: searchParams.get('group') || undefined,
       tvgId: searchParams.get('tvgId') || undefined,
       epg: searchParams.get('epg') || undefined,
     } as LiveChannelItem;
-  }, [channels, currentUrl, searchParams]);
+  }, [channels, currentUrl, searchParams, tr]);
 
   useEffect(() => {
     setLogoFailed(false);
@@ -209,7 +212,7 @@ function LiveContent() {
       <div className="min-h-screen flex flex-col">
         <Header />
         <div className="flex-1 flex items-center justify-center">
-          <p className="text-faint text-sm">等待访问验证...</p>
+          <p className="text-faint text-sm">{tr("等待访问验证...")}</p>
         </div>
       </div>
     );
@@ -227,9 +230,9 @@ function LiveContent() {
           <div className="min-w-0">
             <div className="aspect-video bg-black rounded-lg overflow-hidden">
               {currentUrl ? (
-                <LivePlayer
+                <LivePlayer key={language}
                   url={currentUrl}
-                  title={currentChannel?.name || '直播'}
+                  title={currentChannel?.name || tr('直播')}
                   onPrevChannel={goPrevChannel}
                   onNextChannel={goNextChannel}
                   volumeBoost={volumeBoost}
@@ -240,11 +243,11 @@ function LiveContent() {
                   <p className="text-white/60 text-sm">
                     {sources.length === 0
                       ? liveEnvSources.length + liveSubscriptions.length > 0
-                        ? '所有直播源均已停用，请在设置中勾选启用'
-                        : '请先在设置中添加直播源（M3U 订阅）'
+                        ? tr('所有直播源均已停用，请在设置中勾选启用')
+                        : tr('请先在设置中添加直播源（M3U 订阅）')
                       : playlistsQuery.isLoading
-                        ? '频道列表加载中...'
-                        : '从右侧选择一个频道开始观看'}
+                        ? tr('频道列表加载中...')
+                        : tr('从右侧选择一个频道开始观看')}
                   </p>
                 </div>
               )}
@@ -291,8 +294,8 @@ function LiveContent() {
                         ? 'text-muted hover:text-accent hover:bg-hover'
                         : 'text-faint/40 cursor-default'
                     )}
-                    aria-label="上一个频道"
-                    title={lastChannelRef.current ? `上一个频道：${lastChannelRef.current.name}（Backspace）` : '暂无上一个频道'}
+                    aria-label={tr("上一个频道")}
+                    title={lastChannelRef.current ? tr("上一个频道：{0}（Backspace）", lastChannelRef.current.name) : tr('暂无上一个频道')}
                     onClick={backToPrevChannel}
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -306,8 +309,8 @@ function LiveContent() {
                   </button>
                   <button
                     className="rounded-md p-2 text-muted hover:text-accent hover:bg-hover transition-colors"
-                    aria-label="上一台"
-                    title="上一台（↑）"
+                    aria-label={tr("上一台")}
+                    title={tr("上一台（↑）")}
                     onClick={goPrevChannel}
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -321,8 +324,8 @@ function LiveContent() {
                   </button>
                   <button
                     className="rounded-md p-2 text-muted hover:text-accent hover:bg-hover transition-colors"
-                    aria-label="下一台"
-                    title="下一台（↓）"
+                    aria-label={tr("下一台")}
+                    title={tr("下一台（↓）")}
                     onClick={goNextChannel}
                   >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -339,8 +342,8 @@ function LiveContent() {
                       'rounded-md p-2 transition-colors',
                       isFavorite ? 'text-warning' : 'text-muted hover:text-warning hover:bg-hover'
                     )}
-                    aria-label={isFavorite ? '取消收藏' : '收藏'}
-                    title={isFavorite ? '取消收藏' : '收藏'}
+                    aria-label={isFavorite ? tr('取消收藏') : tr('收藏')}
+                    title={isFavorite ? tr('取消收藏') : tr('收藏')}
                     onClick={() => useAppStore.getState().toggleLiveFavorite(currentChannel.url)}
                   >
                     <svg
@@ -359,8 +362,8 @@ function LiveContent() {
                   </button>
                   <button
                     className="rounded-md p-2 text-muted hover:text-accent hover:bg-hover transition-colors"
-                    aria-label="复制播放地址"
-                    title="复制播放地址"
+                    aria-label={tr("复制播放地址")}
+                    title={tr("复制播放地址")}
                     onClick={async () => {
                       const ok = await copyToClipboard(currentChannel.url);
                       if (ok) {
@@ -370,7 +373,7 @@ function LiveContent() {
                     }}
                   >
                     {copied ? (
-                      <span className="text-[10px] text-success">已复制</span>
+                      <span className="text-[10px] text-success">{tr("已复制")}</span>
                     ) : (
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path
@@ -389,7 +392,7 @@ function LiveContent() {
             {/* 节目单 */}
             {currentChannel && (
               <section className="bg-surface-raised border border-line rounded-lg p-3 mt-3">
-                <h2 className="text-sm font-semibold text-content mb-2.5">节目单</h2>
+                <h2 className="text-sm font-semibold text-content mb-2.5">{tr("节目单")}</h2>
                 <LiveEpgPanel epgUrl={currentChannel.epg} tvgId={currentChannel.tvgId} />
               </section>
             )}
@@ -415,10 +418,10 @@ function LiveContent() {
           >
             {/* 抽屉把手栏（仅移动端） */}
             <div className="flex items-center justify-between px-3 pt-3 pb-1 shrink-0 lg:hidden">
-              <span className="text-sm font-semibold text-content">频道列表</span>
+              <span className="text-sm font-semibold text-content">{tr("频道列表")}</span>
               <button
                 className="rounded-md p-1.5 text-muted hover:text-content hover:bg-hover transition-colors"
-                aria-label="关闭频道列表"
+                aria-label={tr("关闭频道列表")}
                 onClick={() => setListOpen(false)}
               >
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -444,9 +447,9 @@ function LiveContent() {
                 <p className="text-[10px] text-faint px-3 py-1.5 border-t border-line shrink-0">
                   {sources.length === 0
                     ? liveEnvSources.length + liveSubscriptions.length > 0
-                      ? '所有直播源均已停用，请在设置中勾选启用'
-                      : '暂无直播源，请在设置 → 直播源中添加'
-                    : `${failedCount > 0 ? `${failedCount} 个订阅拉取失败 · ` : ''}共 ${sources.length} 个已启用源`}
+                      ? tr('所有直播源均已停用，请在设置中勾选启用')
+                      : tr('暂无直播源，请在设置 → 直播源中添加')
+                    : tr("{0}共 {1} 个已启用源", failedCount > 0 ? `${failedCount} 个订阅拉取失败 · ` : '', sources.length)}
                 </p>
               )}
             </div>
@@ -466,9 +469,7 @@ function LiveContent() {
                 strokeWidth={2}
                 d="M4 6h16M4 12h16M4 18h16"
               />
-            </svg>
-            频道
-          </button>
+            </svg>{tr("频道")}</button>
         )}
       </main>
     </div>

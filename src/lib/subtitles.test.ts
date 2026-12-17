@@ -1,0 +1,49 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { defaultManifest, lookupSubtitles, manifestUrl, subtitleQuery, toWebVtt } from './subtitles';
+
+afterEach(() => vi.unstubAllGlobals());
+const signal = () => new AbortController().signal;
+
+describe('external subtitles', () => {
+  it('converts SRT cue timestamps, preserving punctuation and multiline dialogue', () => {
+    expect(toWebVtt('\uFEFF1\r\n00:00:01,000 --> 00:00:02,100\r\nHi, there\r\nこんにちは'))
+      .toBe('WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.100\nHi, there\nこんにちは\n');
+    expect(() => toWebVtt('<html>error</html>')).toThrow();
+  });
+  it('keeps WebVTT cue settings', () => {
+    const vtt = 'WEBVTT\n\n00:01.100 --> 00:03.000 align:start\nHello\n';
+    expect(toWebVtt(vtt)).toBe(vtt);
+  });
+  it('requires an HTTPS Stremio manifest', () => {
+    expect(manifestUrl(defaultManifest)).toBe(defaultManifest);
+    for (const invalid of ['javascript:alert(1)', 'http://sample.org/manifest.json', 'https://sample.org/movie.srt']) {
+      expect(() => manifestUrl(invalid)).toThrow();
+    }
+  });
+  it('uses actual episode labels, including when earlier episodes are missing', () => {
+    expect(subtitleQuery('示例 第二季', undefined, '第08集', 3)).toMatchObject({ title: '示例', series: true, season: 2, episode: 8 });
+    expect(subtitleQuery('示例 第十二季', undefined, '预告', 3)).toMatchObject({ season: 12, episode: undefined });
+  });
+  it('does not guess missing episodes or ambiguous movie IDs', async () => {
+    const fetcher = vi.fn().mockImplementation(() => Response.json({ metas: [
+      { name: 'Example', id: 'tt0000011' }, { name: 'Example', id: 'tt0000012' },
+    ] }));
+    vi.stubGlobal('fetch', fetcher);
+    expect(await lookupSubtitles({ title: 'Example', series: true }, 'en', [defaultManifest], signal())).toEqual([]);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await lookupSubtitles({ title: 'Example', series: false }, 'en', [defaultManifest], signal())).toEqual([]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('queries the requested episode, filters languages and preserves custom priority', async () => {
+    const fetcher = vi.fn().mockImplementation((url: string) => Response.json({ subtitles: [
+      { lang: 'eng', url: 'https://subs.example/en.srt' },
+      { lang: 'jpn', url: 'https://subs.example/ja.srt', subtitleFileName: new URL(url).host },
+    ] }));
+    vi.stubGlobal('fetch', fetcher);
+    const result = await lookupSubtitles({ title: '', series: true, imdb: 'tt0903747', season: 2, episode: 8 },
+      'ja', ['https://custom.example/manifest.json', defaultManifest], signal());
+    expect(fetcher.mock.calls[0][0]).toBe('https://custom.example/subtitles/series/tt0903747:2:8.json');
+    expect(result).toHaveLength(1);
+    expect(result[0].label).toContain('custom.example');
+  });
+});

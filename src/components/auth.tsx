@@ -1,5 +1,7 @@
 'use client';
 
+import { LanguageSelect, useLanguage } from '@/components/language';
+
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, onUnauthorized, STATUS_QUERY_KEY } from '@/lib/client-api';
@@ -40,6 +42,7 @@ export function useAuth(): AuthContextValue {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const { tr } = useLanguage();
   const [checked, setChecked] = useState(false);
   const [verified, setVerified] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
@@ -86,9 +89,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await api.logout();
     } finally {
       setVerified(false);
-      toast('已退出登录', 'info');
+      toast(tr('已退出登录'), 'info');
     }
-  }, [toast]);
+  }, [toast, tr]);
 
   const handleLoginSuccess = useCallback(async () => {
     setVerified(true);
@@ -96,7 +99,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setModalOpen(false);
     // 登录前以 401 失败的查询（如豆瓣推荐）需要重新拉取
     queryClient.invalidateQueries();
-    toast('验证成功', 'success');
+    toast(tr('验证成功'), 'success');
     // 预置订阅（DEFAULT_SUBSCRIPTIONS）的首屏同步发生在登录之前，会 401 静默失败，
     // 这里用缓存中的 /api/status 补跑一次（缓存缺失时回落为一次请求）
     try {
@@ -112,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       // 补拉预置数据失败不影响登录后的正常使用
     }
-  }, [toast, queryClient]);
+  }, [toast, queryClient, tr]);
 
   return (
     <AuthContext.Provider value={{ checked, verified, setupRequired, version, openLogin, logout }}>
@@ -137,6 +140,7 @@ function LoginModal({
   onSuccess: () => void;
   onClose: () => void;
 }) {
+  const { tr } = useLanguage();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -162,8 +166,8 @@ function LoginModal({
       await api.login(password);
       onSuccess();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : '验证失败';
-      setError(msg === '需要登录' ? '密码错误' : msg);
+      const msg = err instanceof Error ? err.message : tr('验证失败');
+      setError(msg === '需要登录' ? tr('密码错误') : msg);
       setPassword('');
       inputRef.current?.focus();
     } finally {
@@ -182,20 +186,18 @@ function LoginModal({
         className="bg-surface-raised rounded-xl p-6 w-full max-w-sm mx-4 shadow-2xl"
         role="dialog"
         aria-modal="true"
-        aria-label={setupRequired ? '需要配置密码' : '访问验证'}
+        aria-label={setupRequired ? tr('需要配置密码') : tr('访问验证')}
       >
+          <LanguageSelect />
         {setupRequired ? (
           <>
-            <h2 className="text-lg font-semibold text-content mb-3">需要配置密码</h2>
-            <p className="text-sm text-muted leading-relaxed">
-              为确保安全，必须设置 <code className="text-accent">PASSWORD</code> 环境变量才能使用本服务。
-              请联系管理员在部署配置中添加该变量后重启服务。
-            </p>
+            <h2 className="text-lg font-semibold text-content mb-3">{tr("需要配置密码")}</h2>
+            <p className="text-sm text-muted leading-relaxed">{tr("为确保安全，必须设置")}<code className="text-accent">PASSWORD</code>{tr("环境变量才能使用本服务。 请联系管理员在部署配置中添加该变量后重启服务。")}</p>
           </>
         ) : (
           <>
-            <h2 className="text-lg font-semibold text-content mb-1">访问验证</h2>
-            <p className="text-sm text-muted mb-4">请输入密码继续访问</p>
+            <h2 className="text-lg font-semibold text-content mb-1">{tr("访问验证")}</h2>
+            <p className="text-sm text-muted mb-4">{tr("请输入密码继续访问")}</p>
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -208,12 +210,12 @@ function LoginModal({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="input w-full"
-                placeholder="密码"
+                placeholder={tr("密码")}
                 autoComplete="current-password"
               />
               {error && <p className="mt-2 text-sm text-danger">{error}</p>}
               <button type="submit" className="btn-primary w-full mt-4" disabled={loading || !password.trim()}>
-                {loading ? '验证中...' : '进入'}
+                {loading ? tr('验证中...') : tr('进入')}
               </button>
             </form>
           </>

@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { cn } from '@/lib/utils';
 import { describeQualityBadge } from '@/lib/quality';
 import type { QualityEntry } from '@/lib/types';
@@ -26,6 +28,7 @@ export function QualityBadge({
   showReason?: boolean;
   className?: string;
 }) {
+  const { tr } = useLanguage();
   const view = describeQualityBadge(entry, loading);
   if (!view) return null;
 
@@ -34,7 +37,7 @@ export function QualityBadge({
       <span
         className={cn('tag bg-chip text-faint shrink-0 animate-pulse', className)}
         title={view.title}
-        aria-label="正在探测画质"
+        aria-label={tr("正在探测画质")}
       >
         …
       </span>
@@ -75,9 +78,9 @@ export function QualityBadge({
           className
         )}
         title={view.title}
-        aria-label={`本次没测到画质${view.reason ? `（${view.reason}）` : ''}，点击重试`}
+        aria-label={tr("本次没测到画质{0}，点击重试", view.reason ? `（${view.reason}）` : '')}
       >
-        {view.label ?? '未测到'}
+        {view.label ?? tr('未测到')}
         {showReason && view.reason && <span className="ml-0.5 opacity-80">·{view.reason}</span>}
       </button>
     );
@@ -88,7 +91,7 @@ export function QualityBadge({
       className={cn('tag shrink-0', view.kind === 'failed' ? 'bg-warning/15 text-warning' : 'bg-chip text-faint', className)}
       title={view.title}
     >
-      {view.kind === 'failed' ? view.label ?? '未测到' : '未知'}
+      {view.kind === 'failed' ? view.label ?? tr('未测到') : tr('未知')}
       {showReason && view.reason && <span className="ml-0.5 opacity-80">·{view.reason}</span>}
     </span>
   );

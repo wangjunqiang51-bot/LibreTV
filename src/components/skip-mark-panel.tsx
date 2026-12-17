@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { useEffect, useRef, useState } from 'react';
 import { useAppStore } from '@/lib/store';
 import {
@@ -95,6 +97,7 @@ export function SkipMarkPanel({
    */
   mobileMaxHeight?: number;
 }) {
+  const { tr } = useLanguage();
   const mark = useAppStore((s) => s.skipMarks[markKey]);
   const setSkipMark = useAppStore((s) => s.setSkipMark);
   const setSkipMarkEnabled = useAppStore((s) => s.setSkipMarkEnabled);
@@ -129,7 +132,7 @@ export function SkipMarkPanel({
   const pauseAndSnap = (): { t: number; duration: number } | null => {
     const c = getPlayerClock();
     if (!c) {
-      toast('播放器尚未就绪，请稍后再试', 'warning');
+      toast(tr('播放器尚未就绪，请稍后再试'), 'warning');
       return null;
     }
     if (!c.isPaused()) c.pause();
@@ -150,21 +153,21 @@ export function SkipMarkPanel({
     write([...segments, segment]);
     const effect = autoSkipSegments
       ? segment.type === 'ending'
-        ? '，越过起点后自动结束本集'
-        : '，命中时将自动跳过'
+        ? tr('，越过起点后自动结束本集')
+        : tr('，命中时将自动跳过')
       : segment.type === 'ending'
-        ? '，命中时显示「跳过片尾」按钮'
-        : '，命中时显示跳过按钮';
+        ? tr('，命中时显示「跳过片尾」按钮')
+        : tr('，命中时显示跳过按钮');
     const recordedTail = endingTailSeconds(segment);
     const at =
       segment.type === 'ending'
         ? recordedTail !== null
-          ? `最后 ${formatTime(recordedTail)}`
+          ? tr("最后 {0}", formatTime(recordedTail))
           : formatTime(segment.start)
         : segment.type === 'middle'
           ? `${formatTime(segment.start)} → ${formatTime(segment.end)}`
           : formatTime(segment.end);
-    toast(`已记录${label} ${at}${effect}`, 'success');
+    toast(tr("已记录{0} {1}{2}", label, at, effect), 'success');
     return true;
   };
 
@@ -172,22 +175,22 @@ export function SkipMarkPanel({
     const snap = pauseAndSnap();
     if (!snap) return;
     if (snap.t <= 0) {
-      toast(type === 'opening' ? '请先播放到片头结束的位置' : '请先播放到片尾开始的位置', 'warning');
+      toast(type === 'opening' ? tr('请先播放到片头结束的位置') : tr('请先播放到片尾开始的位置'), 'warning');
       return;
     }
-    if (type === 'opening') tryRecord({ type, start: 0, end: snap.t }, '片头结束', snap.duration);
-    else tryRecord({ type, start: snap.t, end: -1 }, '片尾开始', snap.duration);
+    if (type === 'opening') tryRecord({ type, start: 0, end: snap.t }, tr('片头结束'), snap.duration);
+    else tryRecord({ type, start: snap.t, end: -1 }, tr('片尾开始'), snap.duration);
   };
 
   const markMiddleStart = () => {
     const snap = pauseAndSnap();
     if (!snap) return;
     if (snap.t <= 0) {
-      toast('请先播放到片段起点', 'warning');
+      toast(tr('请先播放到片段起点'), 'warning');
       return;
     }
     onPendingStart(snap.t);
-    toast(`已暂停并记录起点 ${formatTime(snap.t)}，播放到终点后点「标记中段终点」`, 'info');
+    toast(tr("已暂停并记录起点 {0}，播放到终点后点「标记中段终点」", formatTime(snap.t)), 'info');
   };
 
   const markMiddleEnd = () => {
@@ -195,10 +198,10 @@ export function SkipMarkPanel({
     const snap = pauseAndSnap();
     if (!snap) return;
     if (snap.t <= pendingStart) {
-      toast('终点需晚于起点', 'warning');
+      toast(tr('终点需晚于起点'), 'warning');
       return;
     }
-    if (tryRecord({ type: 'middle', start: pendingStart, end: snap.t }, '中段片段', snap.duration)) {
+    if (tryRecord({ type: 'middle', start: pendingStart, end: snap.t }, tr('中段片段'), snap.duration)) {
       onPendingStart(null);
     }
   };
@@ -209,9 +212,9 @@ export function SkipMarkPanel({
     const wasDisabled = mark?.enabled === false;
     write(segments.filter((_, i) => i !== index));
     // 删除可撤销：误删后不必再拖回原位置重标
-    toast(`已删除${SEGMENT_LABELS[seg.type]}片段`, 'info', {
+    toast(tr("已删除{0}片段", tr(SEGMENT_LABELS[seg.type])), 'info', {
       action: {
-        label: '撤销',
+        label: tr('撤销'),
         onClick: () => {
           setSkipMark(markKey, segments);
           if (wasDisabled) setSkipMarkEnabled(markKey, false);
@@ -240,7 +243,7 @@ export function SkipMarkPanel({
   const jump = (seg: SkipSegment, to: 'start' | 'end') => {
     const c = getPlayerClock();
     if (!c) {
-      toast('播放器尚未就绪，请稍后再试', 'warning');
+      toast(tr('播放器尚未就绪，请稍后再试'), 'warning');
       return;
     }
     // 先按本集时长解析区间再跳：片尾起点是倒算的，直接用记录值会跳到别的位置
@@ -267,43 +270,34 @@ export function SkipMarkPanel({
     <Drawer
       open={open}
       onClose={onClose}
-      title="跳过标记"
+      title={tr("跳过标记")}
       width="max-w-sm lg:max-w-[20rem]"
       modal={false}
       mobileSheet
       panelStyle={mobileMaxHeight ? { maxHeight: mobileMaxHeight } : undefined}
       footer={
         <div>
-          <p className="mb-1.5 text-[11px] text-muted">记录（会先暂停在当前画面）</p>
+          <p className="mb-1.5 text-[11px] text-muted">{tr("记录（会先暂停在当前画面）")}</p>
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               className="btn-ghost btn-sm"
-              title="把当前画面记为片头结束位置"
+              title={tr("把当前画面记为片头结束位置")}
               onClick={() => recordAt('opening')}
-            >
-              记为片头结束
-            </button>
+            >{tr("记为片头结束")}</button>
             <button
               type="button"
               className="btn-ghost btn-sm"
-              title="把当前画面记为片尾开始位置（记住的是距结尾多长，各集时长不同也能套用）"
+              title={tr("把当前画面记为片尾开始位置（记住的是距结尾多长，各集时长不同也能套用）")}
               onClick={() => recordAt('ending')}
-            >
-              记为片尾开始
-            </button>
+            >{tr("记为片尾开始")}</button>
             {pendingStart === null ? (
-              <button type="button" className="btn-ghost btn-sm" onClick={markMiddleStart}>
-                标记中段起点
-              </button>
+              <button type="button" className="btn-ghost btn-sm" onClick={markMiddleStart}>{tr("标记中段起点")}</button>
             ) : (
               <>
-                <button type="button" className="btn-ghost btn-sm" onClick={markMiddleEnd}>
-                  标记中段终点（自 {formatTime(pendingStart)}）
+                <button type="button" className="btn-ghost btn-sm" onClick={markMiddleEnd}>{tr("标记中段终点（自")}{formatTime(pendingStart)}）
                 </button>
-                <button type="button" className="btn-ghost btn-sm" title="放弃这个起点" onClick={() => onPendingStart(null)}>
-                  取消
-                </button>
+                <button type="button" className="btn-ghost btn-sm" title={tr("放弃这个起点")} onClick={() => onPendingStart(null)}>{tr("取消")}</button>
               </>
             )}
           </div>
@@ -313,23 +307,19 @@ export function SkipMarkPanel({
       {/* 当前进度 + 本剧开关：本剧作用域放最上，全局开关在底部只读展示，避免两个层级并排 */}
       <div className="flex items-start justify-between gap-2">
         <div>
-          <p className="text-xs text-muted">
-            当前{' '}
+          <p className="text-xs text-muted">{tr("当前")}{' '}
             <span className="font-mono text-content">{formatTime(clock.current)}</span>
             <span className="text-muted"> / {formatTime(clock.duration)}</span>
-            {clock.paused && <span className="ml-1 text-muted">· 已暂停</span>}
+            {clock.paused && <span className="ml-1 text-muted">{tr("· 已暂停")}</span>}
           </p>
-          <p className="mt-1 text-[11px] text-muted">
-            已标记 {segments.length} 段 · 按剧名对本剧各集与同名资源生效 · 片尾记的是「距结尾多长」，
-            各集时长不一样也会各自倒算起点
-          </p>
+          <p className="mt-1 text-[11px] text-muted">{tr("已标记")}{segments.length}{tr("段 · 按剧名对本剧各集与同名资源生效 · 片尾记的是「距结尾多长」， 各集时长不一样也会各自倒算起点")}</p>
         </div>
         <label
           className={cn(
             'flex shrink-0 items-center gap-1.5 text-xs',
             mark ? 'cursor-pointer text-muted hover:text-content' : 'cursor-not-allowed text-faint'
           )}
-          title={mark ? '关闭后保留标记但完全不生效' : '还没有可开关的标记'}
+          title={mark ? tr('关闭后保留标记但完全不生效') : tr('还没有可开关的标记')}
         >
           <input
             type="checkbox"
@@ -337,16 +327,11 @@ export function SkipMarkPanel({
             checked={enabled}
             disabled={!mark}
             onChange={(e) => setSkipMarkEnabled(markKey, e.target.checked)}
-          />
-          本剧跳过
-        </label>
+          />{tr("本剧跳过")}</label>
       </div>
 
       {segments.length === 0 ? (
-        <p className="mt-3 rounded-lg border border-dashed border-line px-3 py-3 text-xs leading-relaxed text-muted">
-          尚未标记跳过片段。播放到目标位置后，用下方按钮记录，或使用快捷键：
-          Shift+I 片头结束 / Shift+O 片尾开始 / Shift+S · Shift+E 中段区间。
-        </p>
+        <p className="mt-3 rounded-lg border border-dashed border-line px-3 py-3 text-xs leading-relaxed text-muted">{tr("尚未标记跳过片段。播放到目标位置后，用下方按钮记录，或使用快捷键： Shift+I 片头结束 / Shift+O 片尾开始 / Shift+S · Shift+E 中段区间。")}</p>
       ) : (
         <ul className="mt-3 space-y-2">
           {segments.map((seg, i) => {
@@ -355,8 +340,8 @@ export function SkipMarkPanel({
             const sameTypeCount = segments.filter((s) => s.type === seg.type).length;
             const label =
               seg.type === 'middle' && sameTypeCount > 1
-                ? `${SEGMENT_LABELS.middle}${segments.slice(0, i).filter((s) => s.type === 'middle').length + 1}`
-                : SEGMENT_LABELS[seg.type];
+                ? `${tr(SEGMENT_LABELS.middle)}${segments.slice(0, i).filter((s) => s.type === 'middle').length + 1}`
+                : tr(SEGMENT_LABELS[seg.type]);
             const range = clock.duration > 0 ? resolveSegment(seg, clock.duration) : null;
             // 有时长却解析不出区间 = 这条标记对本集不适用（历史绝对起点越界、片尾长度超上限等）
             const notApplied = clock.duration > 0 && !range;
@@ -377,33 +362,29 @@ export function SkipMarkPanel({
                     />
                     <span className="text-muted">[{label}]</span>
                     <span className="font-mono text-muted">{describeRange(seg, range)}</span>
-                    {notApplied && <span className="shrink-0 text-[10px] text-faint">本集不生效</span>}
+                    {notApplied && <span className="shrink-0 text-[10px] text-faint">{tr("本集不生效")}</span>}
                   </span>
-                  {isCurrent && <span className="shrink-0 text-[10px] text-accent">当前</span>}
+                  {isCurrent && <span className="shrink-0 text-[10px] text-accent">{tr("当前")}</span>}
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1">
                   <button
                     type="button"
                     className="btn-ghost btn-sm"
-                    title="跳到片段起点，验证起点是否准确"
+                    title={tr("跳到片段起点，验证起点是否准确")}
                     onClick={() => jump(seg, 'start')}
-                  >
-                    起点
-                  </button>
+                  >{tr("起点")}</button>
                   {seg.type !== 'ending' && (
                     <button
                       type="button"
                       className="btn-ghost btn-sm"
-                      title="跳到终点前 1 秒，验证是否会切掉正片或漏掉一段"
+                      title={tr("跳到终点前 1 秒，验证是否会切掉正片或漏掉一段")}
                       onClick={() => jump(seg, 'end')}
-                    >
-                      终点
-                    </button>
+                    >{tr("终点")}</button>
                   )}
-                  <button type="button" className="btn-ghost btn-sm" title="边界提前 1 秒" onClick={() => nudge(i, -1)}>
+                  <button type="button" className="btn-ghost btn-sm" title={tr("边界提前 1 秒")} onClick={() => nudge(i, -1)}>
                     -1s
                   </button>
-                  <button type="button" className="btn-ghost btn-sm" title="边界推后 1 秒" onClick={() => nudge(i, 1)}>
+                  <button type="button" className="btn-ghost btn-sm" title={tr("边界推后 1 秒")} onClick={() => nudge(i, 1)}>
                     +1s
                   </button>
                 </div>
@@ -411,8 +392,8 @@ export function SkipMarkPanel({
                 <button
                   type="button"
                   className="absolute right-0.5 top-0.5 rounded-md p-1.5 text-muted transition-colors hover:bg-hover hover:text-danger"
-                  title="删除（可在提示中撤销）"
-                  aria-label={`删除${label}片段`}
+                  title={tr("删除（可在提示中撤销）")}
+                  aria-label={tr("删除{0}片段", label)}
                   onClick={() => remove(i)}
                 >
                   <Icon name="close" className="h-3.5 w-3.5" />
@@ -426,21 +407,19 @@ export function SkipMarkPanel({
       {/* 全局开关：只读展示（层级与本剧开关不同，改起来去设置里更不容易误解） */}
       <div className="mt-3 rounded-lg border border-line bg-surface px-3 py-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-muted">全局 · 自动跳过片段</span>
+          <span className="text-xs text-muted">{tr("全局 · 自动跳过片段")}</span>
           <span className={cn('text-xs font-medium', autoSkipSegments ? 'text-accent' : 'text-muted')}>
-            {autoSkipSegments ? '已开启' : '已关闭'}
+            {autoSkipSegments ? tr('已开启') : tr('已关闭')}
           </span>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-muted">
           {autoSkipSegments
-            ? '命中片头/中段自动跳段，片尾结束本集（是否连播看「自动连播」）。'
-            : '命中片段只显示按钮，不自动跳。'}
-          影响所有剧，在「设置 → 偏好设置」修改。
-        </p>
+            ? tr('命中片头/中段自动跳段，片尾结束本集（是否连播看「自动连播」）。')
+            : tr('命中片段只显示按钮，不自动跳。')}{tr("影响所有剧，在「设置 → 偏好设置」修改。")}</p>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
-        <span>进度条色带：</span>
+        <span>{tr("进度条色带：")}</span>
         {SEGMENT_TYPES.map((t) => (
           <span key={t} className="inline-flex items-center gap-1">
             <span
@@ -448,10 +427,10 @@ export function SkipMarkPanel({
               className="inline-block h-2 w-2 rounded-sm"
               style={{ backgroundColor: SEGMENT_COLORS[t] }}
             />
-            {SEGMENT_LABELS[t]}
+            {tr(SEGMENT_LABELS[t])}
           </span>
         ))}
-        <span className="w-full">跳过时播放器顶部会出现「撤销」，可回退刚跳过的那一次。</span>
+        <span className="w-full">{tr("跳过时播放器顶部会出现「撤销」，可回退刚跳过的那一次。")}</span>
       </div>
     </Drawer>
   );

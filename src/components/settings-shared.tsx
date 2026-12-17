@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { useCallback, useState, type ReactNode } from 'react';
 import { cn, formatDisableTtl } from '@/lib/utils';
 import { isInDisabledSubscription, useAppStore } from '@/lib/store';
@@ -20,6 +22,7 @@ export type TestState =
 
 /** 探活结果状态管理：替代两条源列表各自维护一份 tests 的实现 */
 export function useSourceTests() {
+  const { tr } = useLanguage();
   const [tests, setTests] = useState<Record<string, TestState>>({});
   const runTest = useCallback(
     async (
@@ -38,11 +41,11 @@ export function useSourceTests() {
       } catch (err) {
         setTests((prev) => ({
           ...prev,
-          [key]: { status: 'done', ok: false, error: err instanceof Error ? err.message : '测试失败' },
+          [key]: { status: 'done', ok: false, error: err instanceof Error ? err.message : tr('测试失败') },
         }));
       }
     },
-    []
+    [tr]
   );
   return { tests, runTest };
 }
@@ -161,6 +164,7 @@ export function SearchInput({
   onChange: (v: string) => void;
   placeholder?: string;
 }) {
+  const { tr } = useLanguage();
   return (
     <div className="relative">
       <Icon
@@ -169,7 +173,7 @@ export function SearchInput({
       />
       <input
         className="input w-full !pl-8 !py-1.5 text-xs"
-        aria-label={placeholder ?? '搜索'}
+        aria-label={placeholder ?? tr('搜索')}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
@@ -190,6 +194,7 @@ export function TestBadge({
   title: string;
   badgeWhenOk: (t: { ms?: number; count?: number }) => string;
 }) {
+  const { tr } = useLanguage();
   return (
     <span className="flex items-center gap-1 shrink-0">
       {state?.status === 'done' && (
@@ -200,7 +205,7 @@ export function TestBadge({
           )}
           title={state.ok ? `${state.ms}ms` : state.error}
         >
-          {state.ok ? badgeWhenOk({ ms: state.ms, count: state.count }) : `✗ ${state.error?.slice(0, 12) || '失败'}`}
+          {state.ok ? badgeWhenOk({ ms: state.ms, count: state.count }) : `✗ ${state.error?.slice(0, 12) || tr('失败')}`}
         </span>
       )}
       <button
@@ -221,6 +226,7 @@ export function TestBadge({
 
 /** 点播源搜索健康度徽章（随搜索/批量测活滚动更新）；被自动停用的源提供手动恢复入口 */
 export function HealthBadge({ sourceKey }: { sourceKey: string }) {
+  const { tr } = useLanguage();
   const entry = useAppStore((s) => s.sourceHealth[sourceKey]);
   const inDisabledSub = useAppStore((s) => isInDisabledSubscription(s, sourceKey));
   const { toast } = useToast();
@@ -230,10 +236,8 @@ export function HealthBadge({ sourceKey }: { sourceKey: string }) {
     return (
       <span
         className="text-[10px] px-1.5 py-0.5 rounded bg-warning/15 text-warning shrink-0"
-        title="所属订阅已被停用，该源暂不参与搜索；到「数据源订阅」重新启用即可"
-      >
-        订阅已停用
-      </span>
+        title={tr("所属订阅已被停用，该源暂不参与搜索；到「数据源订阅」重新启用即可")}
+      >{tr("订阅已停用")}</span>
     );
   }
 
@@ -253,31 +257,29 @@ export function HealthBadge({ sourceKey }: { sourceKey: string }) {
           )}
           title={
             permanent
-              ? `已第 ${entry.disableCount} 次被自动停用，暂停参与搜索；点「恢复」重新启用`
-              : `连续 ${entry.failStreak} 次超时/失败，${remainText}后自动恢复`
+              ? tr("已第 {0} 次被自动停用，暂停参与搜索；点「恢复」重新启用", entry.disableCount)
+              : tr("连续 {0} 次超时/失败，{1}后自动恢复", entry.failStreak, remainText)
           }
         >
           <Icon name="clock" className="w-3 h-3" />
-          {permanent ? '已停用' : remainText}
+          {permanent ? tr('已停用') : remainText}
         </span>
         <button
           className="text-[10px] px-1.5 py-0.5 rounded text-muted hover:text-accent hover:bg-hover transition-colors"
-          aria-label="恢复此源"
-          title="清除健康度记录，立即恢复参与搜索"
+          aria-label={tr("恢复此源")}
+          title={tr("清除健康度记录，立即恢复参与搜索")}
           onClick={() => {
             useAppStore.getState().clearSourceHealth(sourceKey);
-            toast('已恢复，下次搜索重新参与', 'success');
+            toast(tr('已恢复，下次搜索重新参与'), 'success');
           }}
-        >
-          恢复
-        </button>
+        >{tr("恢复")}</button>
       </span>
     );
   }
 
   if (entry.ok) {
     return (
-      <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/15 text-success shrink-0" title={`上次搜索 ${entry.ms}ms`}>
+      <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/15 text-success shrink-0" title={tr("上次搜索 {0}ms", entry.ms)}>
         ✓ {entry.ms}ms
       </span>
     );
@@ -289,8 +291,6 @@ export function HealthBadge({ sourceKey }: { sourceKey: string }) {
         entry.timedOut ? 'bg-warning/15 text-warning' : 'bg-danger/15 text-danger'
       )}
       title={entry.error}
-    >
-      连续 {entry.failStreak} 次失败
-    </span>
+    >{tr("连续")}{entry.failStreak}{tr("次失败")}</span>
   );
 }

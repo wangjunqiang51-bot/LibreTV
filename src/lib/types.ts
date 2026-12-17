@@ -26,6 +26,7 @@ export interface SearchResultItem {
 }
 
 export interface VideoInfo {
+  imdb?: string;
   title?: string;
   cover?: string;
   desc?: string;
@@ -41,6 +42,7 @@ export interface VideoInfo {
 }
 
 export interface VideoDetail {
+  episodeLabels?: string[];
   episodes: string[];
   videoInfo: VideoInfo;
 }

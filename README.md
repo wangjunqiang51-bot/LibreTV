@@ -13,6 +13,14 @@ LibreTV Next.js 迁移版：免费在线视频聚合搜索与观看平台。基�
  <a href="https://trendshift.io/repositories/26551?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-26551" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/26551" alt="LibreSpark%2FLibreTV | Trendshift" width="250" height="55"/></a> <a href="https://trendshift.io/repositories/26551?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-26551" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/26551/weekly?language=JavaScript" alt="LibreSpark%2FLibreTV | Trendshift" width="250" height="55"/></a>
 </p>
 
+## 语言与字幕
+
+顶栏可选中文、日本語或 English，首次按浏览器语言显示，手动选择保存在本设备。播放页的「字幕」可以独立选择字幕语言。
+
+点播默认向 OpenSubtitles v3 查询候选版本。优先使用片源提供的 IMDb 编号；只有片名时通过 Cinemeta 或维基百科查询。剧集使用来源中的季集信息。自动结果不合适时，可以换选版本、输入 HTTPS 字幕文件地址或从设备导入 UTF-8 编码的 SRT、WebVTT 文件（最多 4 MiB）。本地字幕只在浏览器读取。
+
+展开「字幕源与匹配设置」可添加支持字幕的 Stremio HTTPS `manifest.json` 地址，也可直接指定作品，如电影 `tt1535109`、剧集 `tt0903747:1:1`。浏览器需能跨域读取提供元和字幕文件。字幕设置保存在本设备；关闭「自动匹配字幕」可停用自动查询。
+
 ## 核心特性
 
 - **聚合搜索**：多采集站服务端并行搜索

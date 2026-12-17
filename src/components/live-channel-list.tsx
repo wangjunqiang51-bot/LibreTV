@@ -1,5 +1,7 @@
 'use client';
 
+import { useLanguage } from '@/components/language';
+
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { cn } from '@/lib/utils';
@@ -77,6 +79,7 @@ function useDebouncedValue<T>(value: T, delay: number): T {
 }
 
 export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilteredChange }: ChannelListProps) {
+  const { tr } = useLanguage();
   // 精确订阅：避免任何 store 字段变化（尤其测活节流写回）引发本组件重渲染
   const liveFavorites = useAppStore((s) => s.liveFavorites);
   const liveRecent = useAppStore((s) => s.liveRecent);
@@ -178,7 +181,7 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
         kind: 'group',
         key: `g:${g || '__ungrouped__'}`,
         group: g,
-        label: g || '未分组',
+        label: g || tr('未分组'),
         count: list.length,
         expanded: expandedGroup === g,
       });
@@ -187,7 +190,7 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
       }
     }
     return out;
-  }, [accordion, filtered, groups, expandedGroup]);
+  }, [accordion, filtered, groups, expandedGroup, tr]);
 
 
   // 口径与两个筛选按钮一致：绿点=分片级验证且吞吐达标（排除限速源），可播=任何验证级别通过
@@ -313,9 +316,9 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
       <div className="flex items-center gap-1 px-3 pt-2.5 pb-2 border-b border-line shrink-0">
         {(
           [
-            ['all', `全部${channels.length ? ` ${channels.length}` : ''}`],
-            ['fav', `收藏${liveFavorites.length ? ` ${liveFavorites.length}` : ''}`],
-            ['recent', '最近'],
+            ['all', tr("全部{0}", channels.length ? ` ${channels.length}` : '')],
+            ['fav', tr("收藏{0}", liveFavorites.length ? ` ${liveFavorites.length}` : '')],
+            ['recent', tr('最近')],
           ] as [View, string][]
         ).map(([v, label]) => (
           <button
@@ -335,7 +338,7 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
       <div className="px-3 py-2 shrink-0 flex items-center gap-1.5">
         <input
           className="input w-full !py-1.5 text-xs"
-          placeholder="搜索频道 / tvg-id / 分组..."
+          placeholder={tr("搜索频道 / tvg-id / 分组...")}
           value={keyword}
           maxLength={60}
           onChange={(e) => setKeyword(e.target.value)}
@@ -355,14 +358,14 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
         <Dropdown
           className="shrink-0 [&>button]:!py-1.5 [&>button]:!px-2 [&>button]:text-xs"
           value={sortMode}
-          ariaLabel="排序方式"
+          ariaLabel={tr("排序方式")}
           onChange={(v) => setSortMode(v as LiveSortMode)}
           options={[
-            { value: 'default', label: '默认' },
-            { value: 'name', label: '名称' },
-            { value: 'group', label: '分组' },
-            { value: 'probe', label: '可用优先' },
-            { value: 'recent', label: '最近看' },
+            { value: 'default', label: tr('默认') },
+            { value: 'name', label: tr('名称') },
+            { value: 'group', label: tr('分组') },
+            { value: 'probe', label: tr('可用优先') },
+            { value: 'recent', label: tr('最近看') },
           ]}
         />
       </div>
@@ -373,19 +376,15 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
           className="btn-ghost btn-sm"
           disabled={isProbing || filtered.length === 0}
           onClick={() => void probe(filtered)}
-          title="探测当前列表频道是否可播（分片级校验；量大时自动分批排队跑完，结果 6 小时内有效）"
-        >
-          测活
-        </button>
+          title={tr("探测当前列表频道是否可播（分片级校验；量大时自动分批排队跑完，结果 6 小时内有效）")}
+        >{tr("测活")}</button>
         {/* 同一操作位按时机切换：测活中=取消（保留已完成结果）；空闲且有结果=清除全部 */}
         {isProbing ? (
           <button
             className="btn-ghost btn-sm"
             onClick={cancelProbe}
-            title="中止本次测活，已完成的结果会保留"
-          >
-            取消
-          </button>
+            title={tr("中止本次测活，已完成的结果会保留")}
+          >{tr("取消")}</button>
         ) : (
           probeResults.size > 0 && (
             <button
@@ -394,15 +393,12 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
                 clearProbe();
                 setAliveFilter('off');
               }}
-              title="清除全部测活结果，并取消可用性筛选"
-            >
-              清除
-            </button>
+              title={tr("清除全部测活结果，并取消可用性筛选")}
+            >{tr("清除")}</button>
           )
         )}
         {isProbing && probeProgress && (
-          <span className="text-[10px] text-faint whitespace-nowrap">
-            探测中 {formatProbeProgress(probeProgress)}
+          <span className="text-[10px] text-faint whitespace-nowrap">{tr("探测中")}{formatProbeProgress(probeProgress)}
           </span>
         )}
         {probeHint && (
@@ -418,9 +414,8 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
                   : 'bg-chip text-muted border-line hover:text-content hover:bg-hover'
               )}
               onClick={() => setAliveFilter((v) => (v === 'green' ? 'off' : 'green'))}
-              title="只看分片级验证通过的频道"
-            >
-              绿点 {aliveCounts.green}
+              title={tr("只看分片级验证通过的频道")}
+            >{tr("绿点")}{aliveCounts.green}
             </button>
             <button
               className={cn(
@@ -430,9 +425,8 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
                   : 'bg-chip text-muted border-line hover:text-content hover:bg-hover'
               )}
               onClick={() => setAliveFilter((v) => (v === 'ok' ? 'off' : 'ok'))}
-              title="看所有验证通过（含直链/清单级弱验证）的频道"
-            >
-              可播 {aliveCounts.ok}
+              title={tr("看所有验证通过（含直链/清单级弱验证）的频道")}
+            >{tr("可播")}{aliveCounts.ok}
             </button>
           </>
         )}
@@ -452,14 +446,14 @@ export function LiveChannelList({ channels, groups, currentUrl, onSelect, onFilt
             className="!py-10"
             title={
               view === 'fav'
-                ? '暂无收藏频道，点击频道右侧星标即可收藏'
+                ? tr('暂无收藏频道，点击频道右侧星标即可收藏')
                 : view === 'recent'
-                  ? '暂无观看记录'
+                  ? tr('暂无观看记录')
                   : channels.length === 0
-                    ? '暂无频道，请先在设置中添加直播源'
+                    ? tr('暂无频道，请先在设置中添加直播源')
                     : aliveFilter !== 'off' && probeResults.size > 0
-                      ? '没有匹配该可用性的频道，可放宽或清除筛选'
-                      : '没有匹配的频道'
+                      ? tr('没有匹配该可用性的频道，可放宽或清除筛选')
+                      : tr('没有匹配的频道')
             }
           />
         ) : (
