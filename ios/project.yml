@@ -1,0 +1,29 @@
+name: LibreTV
+options:
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  LibreTV:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wangjunqiang51.libretv
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        OTHER_LDFLAGS: "$(inherited) -ObjC -lc++"
+    info:
+      path: Generated/Info.plist
+      properties:
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSLocalNetworkUsageDescription: 在同一无线网络中连接电视并投送影片。
+        NSBonjourServices: ["_googlecast._tcp", "_CC1AD845._googlecast._tcp"]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+schemes:
+  LibreTV:
+    build:
+      targets:
+        LibreTV: all

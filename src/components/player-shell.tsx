@@ -1121,9 +1121,55 @@ export function PlayerShell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [adFilter]);
 
+  const [nativeAvailable, setNativeAvailable] = useState(false);
+  const openNativeRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    const bridge = (window as Window & { webkit?: { messageHandlers?: {
+      librePlayer?: { postMessage: (value: unknown) => void }
+    } } }).webkit?.messageHandlers?.librePlayer;
+    setNativeAvailable(Boolean(bridge));
+    if (!bridge || !/^https?:\/\//i.test(url)) return;
+    let pending = '';
+    const open = async () => {
+      if (pending) return;
+      const id = crypto.randomUUID();
+      pending = id;
+      const art = artRef.current;
+      art?.pause();
+      const position = art?.currentTime || await propsRef.current.getRestorePosition?.() || 0;
+      if (pending !== id) return;
+      const video = art?.video as HTMLVideoElement | undefined;
+      const track = Array.from(video?.textTracks ?? []).find(t => t.mode === 'showing');
+      const cues = Array.from(track?.cues ?? []).slice(0, 12000).map(c => ({
+        start: c.startTime, end: c.endTime, text: (c as VTTCue).text || ''
+      }));
+      bridge.postMessage({ id, url, title, position, cues });
+    };
+    const returned = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (!pending || detail?.id !== pending) return;
+      pending = '';
+      if (Number.isFinite(detail.position) && detail.duration > 0) {
+        if (artRef.current) artRef.current.currentTime = detail.position;
+        propsRef.current.onPause?.(detail.position, detail.duration);
+      }
+    };
+    openNativeRef.current = open;
+    window.addEventListener('libre-native-return', returned);
+    return () => {
+      pending = '';
+      openNativeRef.current = null;
+      window.removeEventListener('libre-native-return', returned);
+    };
+  }, [url, title]);
+
   return (
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" style={{ WebkitTouchCallout: 'none' }} />
+      {nativeAvailable && (
+        <button type="button" className="absolute left-3 top-3 z-10 rounded-lg bg-black/75 px-3 py-2 text-sm text-white"
+          onClick={() => openNativeRef.current?.()}>{language === 'ja' ? '全画面再生' : language === 'zh' ? '全屏播放' : 'Play fullscreen'}</button>
+      )}
       {/^https?:\/\//i.test(url) && (
         <details className="absolute right-2 top-2 z-10 rounded-lg bg-black/75 px-3 py-2 text-xs text-white">
           <summary className="cursor-pointer">{language === 'zh' ? '外部播放 / 投电视' : language === 'ja' ? '外部再生・キャスト' : 'Open player / Cast'}</summary>
