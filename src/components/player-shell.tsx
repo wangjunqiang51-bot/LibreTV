@@ -1124,6 +1124,15 @@ export function PlayerShell({
   return (
     <div className="relative w-full h-full">
       <div ref={containerRef} className="w-full h-full" style={{ WebkitTouchCallout: 'none' }} />
+      {/^https?:\/\//i.test(url) && (
+        <details className="absolute right-2 top-2 z-10 rounded-lg bg-black/75 px-3 py-2 text-xs text-white">
+          <summary className="cursor-pointer">{language === 'zh' ? '外部播放 / 投电视' : language === 'ja' ? '外部再生・キャスト' : 'Open player / Cast'}</summary>
+          <a className="block py-2 underline" href={`nplayer-${url}`} onClick={() => artRef.current?.pause()}>nPlayer</a>
+          <a className="block py-2 underline"
+            href={`wvc-x-callback://open?url=${encodeURIComponent(url)}&title=${encodeURIComponent(title || '')}`}
+            onClick={() => artRef.current?.pause()}>Web Video Caster</a>
+        </details>
+      )}
       {showPoster && !error && (
         <div
           className="absolute inset-0 bg-black pointer-events-none"
